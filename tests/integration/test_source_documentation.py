@@ -93,3 +93,12 @@ def test_knowledge_guide_explains_source_states() -> None:
   row = next(line for line in guide.splitlines() if line.startswith('| `state` |'))
   values = re.findall(r'`([^`]+)`', row.strip('|').split('|')[-1])
   assert sorted(values) == sorted(get_args(SourceState))
+
+
+def test_knowledge_guide_lists_all_object_kinds() -> None:
+  from bazi.knowledge import _OBJECT_KINDS
+
+  guide = (ROOT / 'docs/guides/knowledge.md').read_text(encoding='utf-8')
+  row = next(line for line in guide.splitlines() if line.startswith('| `kind` |'))
+  values = re.findall(r'`([^`]+)`', row.strip('|').split('|')[-1])
+  assert sorted(values) == sorted(_OBJECT_KINDS)

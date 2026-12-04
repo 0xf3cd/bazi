@@ -37,6 +37,13 @@ def test_task_help_fits_one_screen(tmp_path: Path, task: str) -> None:
   assert '更多选项' in result.stdout
 
 
+def test_chart_usage_lists_all_gender_spellings() -> None:
+  parser = cli._subcommand_parsers(cli._command_parser())['chart']
+  gender = next(action for action in parser._actions if '--gender' in action.option_strings)
+  assert tuple(gender.choices or ()) == ('男', '女', 'male', 'female')
+  assert '--gender 男|女|male|female' in parser.format_usage()
+
+
 def test_chart_command_shows_a_seeded_chart(tmp_path: Path) -> None:
   first, second = (run_cli(tmp_path, 'chart', '--seed', '42') for _ in range(2))
   assert first.returncode == 0 and first.stdout == second.stdout and first.stderr == ''

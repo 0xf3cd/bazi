@@ -3,6 +3,8 @@
 '''安装版 bazi 命令：展示命盘与关系报告、查询知识、判别前提。'''
 
 import argparse
+from collections.abc import Iterator
+from contextlib import contextmanager
 import sys
 from random import Random, SystemRandom
 import re
@@ -15,7 +17,8 @@ from .bazi import Bazi
 from .bazi_chart import BaziChart
 from .chart_text import TextStyle, basic_text, transit_text
 from .defines import Zhu, Tiangan, Shishen, Dizhi, Wuxing, Ganzhi
-from .knowledge import DEFAULT_SOURCE_PATH, KnowledgeBase
+from .knowledge import DEFAULT_SOURCE_PATH, KnowledgeBase, KnowledgeEntry
+from ._validation import _utf8
 from .context_matching import (
   CriterionInfo, Observation, NatalObservation, LiunianObservation, TransitObservation, ScopeName,
   TransitCoordinate, YearCoordinate, MonthCoordinate, DateCoordinate, MomentCoordinate, TransitEntry,
@@ -32,6 +35,36 @@ from .analyzer.relationship import (
 
 
 _ANSI_ESCAPE: Final[re.Pattern[str]] = re.compile(r'\x1b\[[0-9;]*m')
+
+
+@contextmanager
+def _input_errors(
+  errors: tuple[type[Exception], ...] = (OSError, TypeError, ValueError),
+  *,
+  hint: str = '',
+) -> Iterator[None]:
+  try:
+    yield
+  except errors as error:
+    raise argparse.ArgumentError(None, f'{error}{hint}') from error
+
+
+def _load_knowledge(path: Path | None) -> KnowledgeBase:
+  try:
+    return KnowledgeBase.load(path)
+  except RecursionError:
+    raise argparse.ArgumentError(None, 'Knowledge JSON nesting exceeds parser limit') from None
+
+
+def _knowledge_text(knowledge: KnowledgeBase, entry: KnowledgeEntry, *, show_sources: bool) -> str:
+  text = knowledge.render(entry, show_sources=show_sources)
+  with _input_errors((ValueError,), hint=f' (entry {entry.claim_id!r})'):
+    _utf8(text)
+  return text
+
+
+def _knowledge_counts(knowledge: KnowledgeBase) -> str:
+  return f'{len(knowledge.entries)} 条目，{len(knowledge.objects)} 对象，{len(knowledge.sources)} 来源'
 
 
 def _colored_str(s: Tiangan | Dizhi | Ganzhi) -> str:
@@ -170,37 +203,38 @@ def _chart_knowledge(
     for entry in entries:
       if entry.claim_id not in seen:
         seen.add(entry.claim_id)
-        lines.extend((knowledge.render(entry, show_sources=show_sources), ''))
+        lines.extend((_knowledge_text(knowledge, entry, show_sources=show_sources), ''))
     if not entries:
       lines.append('无相关条目。')
   return '\n'.join(lines)
 
 
-def _reject_source_overwrite(parser: argparse.ArgumentParser, target: Path, knowledge_source: Path | None) -> None:
+def _reject_source_overwrite(target: Path, knowledge_source: Path | None) -> None:
   for source in (DEFAULT_SOURCE_PATH, knowledge_source):
     if source is not None and source.resolve() == target.resolve():
-      parser.error('Export must not overwrite the editing source')
+      raise argparse.ArgumentError(None, 'Export must not overwrite the editing source')
 
 
-def _knowledge_main(parser: argparse.ArgumentParser, args: argparse.Namespace, *, query: bool) -> int:
+def _knowledge_main(args: argparse.Namespace, *, query: bool) -> int:
   filters = {
     'subject': args.subject if args.subject is not None else args.object_id, 'topic': args.topic,
     'source_id': args.source_id, 'viewpoint': args.viewpoint,
   }
-  try:
-    knowledge = KnowledgeBase.load(args.knowledge_source)
+  with _input_errors():
+    knowledge = _load_knowledge(args.knowledge_source)
     selection = (
       knowledge.search(args.search, **filters) if args.search is not None else knowledge.query(**filters)
     ) if query else None
-  except (OSError, TypeError, ValueError) as error:
-    parser.error(str(error))
+  texts = None if selection is None else tuple(
+    _knowledge_text(knowledge, entry, show_sources=args.show_sources) for entry in selection
+  )
   if args.validate_knowledge:
-    print(f'校验通过：{len(knowledge.entries)} 条目，{len(knowledge.sources)} 来源。')
-  if selection is not None:
-    for entry in selection:
-      print(knowledge.render(entry, show_sources=args.show_sources))
+    print(f'校验通过：{_knowledge_counts(knowledge)}。')
+  if texts is not None:
+    for text in texts:
+      print(text)
       print()
-    if not selection:
+    if not texts:
       print('无匹配条目。')
   return 0
 
@@ -254,21 +288,20 @@ def _solar_moment(value: str) -> datetime:
   return parsed
 
 
-def _transit_kinds(parser: argparse.ArgumentParser, value: str) -> tuple[TransitKind, ...]:
+def _transit_kinds(value: str) -> tuple[TransitKind, ...]:
   '''解析逗号分隔的种类值；查重，拒绝未知名与空项。'''
   kinds: list[TransitKind] = []
   for item in value.split(','):
     try:
       kinds.append(TransitKind(item))
     except ValueError:
-      parser.error(f'Unsupported transit kind: {item}')
+      raise argparse.ArgumentError(None, f'Unsupported transit kind: {item}') from None
   if len(set(kinds)) != len(kinds):
-    parser.error(f'Duplicate transit kinds: {value}')
+    raise argparse.ArgumentError(None, f'Duplicate transit kinds: {value}')
   return tuple(kinds)
 
 
 def _relationship_observation(
-  parser: argparse.ArgumentParser,
   args: argparse.Namespace,
   info: CriterionInfo,
 ) -> NatalObservation | TransitObservation:
@@ -278,17 +311,17 @@ def _relationship_observation(
     'solar_date': args.solar_date, 'solar_moment': args.solar_moment,
   }
   if args.transit_entry is None and any(value is not None for value in values.values()):
-    parser.error('Transit coordinates require --transit-entry')
-  kinds = _transit_kinds(parser, args.transit_kinds) if args.transit_kinds is not None else ()
+    raise argparse.ArgumentError(None, 'Transit coordinates require --transit-entry')
+  kinds = _transit_kinds(args.transit_kinds) if args.transit_kinds is not None else ()
   coordinate: TransitCoordinate | None = None
   if args.transit_entry is not None:
     required = info.transit_entries[args.transit_entry]
     for name in required:
       if values[name] is None:
-        parser.error(f'Missing coordinate field for {args.transit_entry}: {name}')
+        raise argparse.ArgumentError(None, f'Missing coordinate field for {args.transit_entry}: {name}')
     for name, value in values.items():
       if name not in required and value is not None:
-        parser.error(f'Unexpected coordinate field for {args.transit_entry}: {name}')
+        raise argparse.ArgumentError(None, f'Unexpected coordinate field for {args.transit_entry}: {name}')
     if args.transit_entry == 'at_year':
       coordinate = YearCoordinate(args.ganzhi_year)
     elif args.transit_entry == 'at_month':
@@ -299,63 +332,61 @@ def _relationship_observation(
       coordinate = MomentCoordinate(args.solar_moment)
   if args.observation_scope == 'natal':
     if coordinate is not None or kinds:
-      parser.error('Natal scope cannot include transit inputs')
+      raise argparse.ArgumentError(None, 'Natal scope cannot include transit inputs')
     return NatalObservation()
   return TransitObservation(kinds, coordinate)
 
 
-def _matching_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-  try:
+def _matching_main(args: argparse.Namespace) -> int:
+  with _input_errors():
     info = criterion(args.criterion)
     if info.analysis_kind == 'context' and any((
       args.transit_entry is not None, args.ganzhi_month is not None, args.solar_date is not None,
       args.solar_moment is not None, args.transit_kinds is not None,
     )):
-      parser.error('Context criteria cannot combine transit entry, coordinate or kind inputs')
+      raise argparse.ArgumentError(None, 'Context criteria cannot combine transit entry, coordinate or kind inputs')
     if args.observation_scope not in info.scopes:
-      parser.error(f'Unsupported value: {args.observation_scope}')
+      raise argparse.ArgumentError(None, f'Unsupported value: {args.observation_scope}')
     observation: Observation
     if info.analysis_kind == 'context':
       if args.observation_scope == 'natal':
         if args.ganzhi_year is not None:
-          parser.error('Natal scope cannot include a transit coordinate')
+          raise argparse.ArgumentError(None, 'Natal scope cannot include a transit coordinate')
         observation = NatalObservation()
       else:
         observation = LiunianObservation(args.ganzhi_year)
     else:
-      observation = _relationship_observation(parser, args, info)
+      observation = _relationship_observation(args, info)
     result = evaluate_context(
       _fixed_chart(args),
       criterion_id=args.criterion,
       observation=observation,
     )
-    knowledge = KnowledgeBase.load(args.knowledge_source) if args.knowledge else None
-  except (OSError, TypeError, ValueError) as error:
-    parser.error(str(error))
+    knowledge = _load_knowledge(args.knowledge_source) if args.knowledge else None
   text = result.render()
   if knowledge is not None:
     for claim_id in result.reference_ids:
       entry = knowledge.entries.get(claim_id)
       text += '\n\n' + (
-        f'{claim_id}：知识库未收录' if entry is None else knowledge.render(entry, show_sources=args.show_sources)
+        f'{claim_id}：知识库未收录' if entry is None else _knowledge_text(knowledge, entry, show_sources=args.show_sources)
       )
   print(text)
   return 0
 
 
-def _chart_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+def _chart_main(args: argparse.Namespace) -> int:
   if (args.birth_time is None) != (args.gender is None):
-    parser.error('--birth-time and --gender must be supplied together')
+    raise argparse.ArgumentError(None, '--birth-time and --gender must be supplied together')
   if args.birth_time is not None and args.seed is not None:
-    parser.error('--seed requires random input')
+    raise argparse.ArgumentError(None, '--seed requires random input')
   if args.birth_time is None and any(value is not None for value in (
     args.longitude, args.precision, args.civil_timezone,
   )):
-    parser.error('Location and precision flags require fixed birth input')
-  _check_reading_options(parser, args)
-  try:
+    raise argparse.ArgumentError(None, 'Location and precision flags require fixed birth input')
+  _check_reading_options(args)
+  with _input_errors():
     if args.output is not None:
-      _reject_source_overwrite(parser, args.output, args.knowledge_source)
+      _reject_source_overwrite(args.output, args.knowledge_source)
     text = ''
     if args.birth_time is not None:
       chart = _fixed_chart(args)
@@ -363,15 +394,12 @@ def _chart_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> in
       seed = SystemRandom().getrandbits(64) if args.seed is None else args.seed
       chart = BaziChart(Bazi.random(rng=Random(seed)))
       text = f'random seed: {seed}\n'
-    knowledge_text = ''
-    if args.knowledge:
-      knowledge_text = '\n' + _chart_knowledge(
-        chart,
-        KnowledgeBase.load(args.knowledge_source),
-        show_sources=args.show_sources,
-      )
-  except (OSError, TypeError, ValueError) as error:
-    parser.error(str(error))
+    knowledge = _load_knowledge(args.knowledge_source) if args.knowledge else None
+  knowledge_text = '' if knowledge is None else '\n' + _chart_knowledge(
+    chart,
+    knowledge,
+    show_sources=args.show_sources,
+  )
   text += _get_basic_info(chart)
   if args.transits:
     text += '\n' + _get_transit_info(chart)
@@ -379,10 +407,10 @@ def _chart_main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> in
     text += '\n' + _relationship_text(chart)
   text += knowledge_text
   if args.output is not None:
-    try:
+    with _input_errors((ValueError,)):
+      _utf8(text)
+    with _input_errors((OSError,)):
       args.output.write_text(_ANSI_ESCAPE.sub('', text) + '\n', encoding='utf-8')
-    except OSError as error:
-      parser.error(str(error))
   print(text)
   return 0
 
@@ -415,9 +443,9 @@ def _add_reading_arguments(parser: argparse._ActionsContainer) -> None:
   parser.add_argument('--show-sources', action='store_true', help='--knowledge 展开来源定位与引文。')
 
 
-def _check_reading_options(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+def _check_reading_options(args: argparse.Namespace) -> None:
   if not args.knowledge and (args.knowledge_source is not None or args.show_sources):
-    parser.error('--knowledge-source and --show-sources require --knowledge')
+    raise argparse.ArgumentError(None, '--knowledge-source and --show-sources require --knowledge')
 
 
 def _add_chart_arguments(parser: argparse.ArgumentParser) -> None:
@@ -488,7 +516,7 @@ def _command_parser() -> argparse.ArgumentParser:
   )
   tasks = parser.add_subparsers(dest='command', metavar='<任务>', required=True)
   for name, summary, usage, add in (
-    ('chart', '展示命盘；不给出生信息就随机生成', '[--birth-time 时刻 --gender male|female] [选项]', _add_chart_arguments),
+    ('chart', '展示命盘；不给出生信息就随机生成', '[--birth-time 时刻 --gender 男|女|male|female] [选项]', _add_chart_arguments),
     ('knowledge', '查询、校验解释知识，不需要命盘', '[对象] [查询条件] [选项]', _add_knowledge_arguments),
     ('match', '查看判据，或对给定命盘判别前提', '[判据ID] [选项]', _add_match_arguments),
   ):
@@ -496,13 +524,11 @@ def _command_parser() -> argparse.ArgumentParser:
   return parser
 
 
-def _knowledge_overview(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-  try:
-    knowledge = KnowledgeBase.load(args.knowledge_source)
+def _knowledge_overview(args: argparse.Namespace) -> int:
+  with _input_errors():
+    knowledge = _load_knowledge(args.knowledge_source)
     sizes = {flag: len(knowledge.filter_values(dimension)) for flag, dimension in _LIST_DIMENSIONS.items()}
-  except (OSError, TypeError, ValueError) as error:
-    parser.error(str(error))
-  print(f'知识库：{len(knowledge.entries)} 条目，{len(knowledge.objects)} 对象，{len(knowledge.sources)} 来源。')
+  print(f'知识库：{_knowledge_counts(knowledge)}。')
   print('可用来筛选的条件（--list-values 条件名 查看全部合法值）：')
   for flag, size in sizes.items():
     print(f'  --{flag}：{size} 个值')
@@ -514,28 +540,31 @@ def _knowledge_overview(parser: argparse.ArgumentParser, args: argparse.Namespac
   return 0
 
 
-def _knowledge_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+def _knowledge_command(args: argparse.Namespace) -> int:
   if args.subject is not None and args.object_id is not None:
-    parser.error('Use either the object argument or --object')
+    raise argparse.ArgumentError(None, 'Use either the object argument or --object')
   filters = (args.subject, args.object_id, args.topic, args.source_id, args.viewpoint, args.search)
   query = args.all or any(value is not None for value in filters)
   if args.all and any(value is not None for value in filters):
-    parser.error('--all cannot be combined with query conditions')
+    raise argparse.ArgumentError(None, '--all cannot be combined with query conditions')
   if args.show_sources and not query:
-    parser.error('--show-sources requires a query')
+    raise argparse.ArgumentError(None, '--show-sources requires a query')
   if not any((query, args.list_values, args.validate_knowledge)):
-    return _knowledge_overview(parser, args)
+    return _knowledge_overview(args)
 
   if args.list_values is not None:
     if query or args.validate_knowledge:
-      parser.error('--list-values only lists values; use it without queries or validation')
-    try:
-      for value in KnowledgeBase.load(args.knowledge_source).filter_values(_LIST_DIMENSIONS[args.list_values]):
-        print(value)
-    except (OSError, TypeError, ValueError) as error:
-      parser.error(str(error))
+      raise argparse.ArgumentError(None, '--list-values only lists values; use it without queries or validation')
+    dimension = _LIST_DIMENSIONS[args.list_values]
+    with _input_errors():
+      values = _load_knowledge(args.knowledge_source).filter_values(dimension)
+    for value in values:
+      with _input_errors((ValueError,), hint=f' ({dimension})'):
+        _utf8(value)
+    for value in values:
+      print(value)
     return 0
-  return _knowledge_main(parser, args, query=query)
+  return _knowledge_main(args, query=query)
 
 
 def _criteria_listing() -> int:
@@ -546,11 +575,9 @@ def _criteria_listing() -> int:
   return 0
 
 
-def _criterion_description(parser: argparse.ArgumentParser, criterion_id: str) -> int:
-  try:
+def _criterion_description(criterion_id: str) -> int:
+  with _input_errors((TypeError, ValueError), hint=f'（{_PROG} match 可列出全部判据）'):
     info = criterion(criterion_id)
-  except (TypeError, ValueError) as error:
-    parser.error(f'{error}（{_PROG} match 可列出全部判据）')
   print(f'{info.criterion_id}\n  {info.definition}')
   print(f'  求值需要：--birth-time、--gender、--observation-scope（可选：{", ".join(info.scopes)}）')
   for scope, inputs in info.scope_inputs.items():
@@ -569,7 +596,7 @@ def _criterion_description(parser: argparse.ArgumentParser, criterion_id: str) -
   return 0
 
 
-def _match_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+def _match_command(args: argparse.Namespace) -> int:
   evaluation_inputs = (
     args.birth_time, args.gender, args.observation_scope, args.ganzhi_year, args.transit_entry, args.ganzhi_month,
     args.solar_date, args.solar_moment, args.transit_kinds, args.longitude, args.precision, args.civil_timezone,
@@ -578,17 +605,17 @@ def _match_command(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
   evaluating = any(value is not None for value in evaluation_inputs) or args.knowledge or args.show_sources
   if args.criterion is None:
     if evaluating:
-      parser.error(f'a criterion ID is required for evaluation; run {_PROG} match to list them')
+      raise argparse.ArgumentError(None, f'a criterion ID is required for evaluation; run {_PROG} match to list them')
     return _criteria_listing()
   if not evaluating:
-    return _criterion_description(parser, args.criterion)
+    return _criterion_description(args.criterion)
   missing = [flag for flag, value in (
     ('--birth-time', args.birth_time), ('--gender', args.gender), ('--observation-scope', args.observation_scope),
   ) if value is None]
   if missing:
-    parser.error(f'missing {" and ".join(missing)}; example: {_MATCH_EXAMPLE}')
-  _check_reading_options(parser, args)
-  return _matching_main(parser, args)
+    raise argparse.ArgumentError(None, f'missing {" and ".join(missing)}; example: {_MATCH_EXAMPLE}')
+  _check_reading_options(args)
+  return _matching_main(args)
 
 
 def _subcommand_parsers(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
@@ -603,11 +630,14 @@ def _command_main(tokens: list[str]) -> int:
     return 0
   args = parser.parse_args(tokens)
   sub = _subcommand_parsers(parser)[args.command]
-  if args.command == 'chart':
-    return _chart_main(sub, args)
-  if args.command == 'knowledge':
-    return _knowledge_command(sub, args)
-  return _match_command(sub, args)
+  try:
+    if args.command == 'chart':
+      return _chart_main(args)
+    if args.command == 'knowledge':
+      return _knowledge_command(args)
+    return _match_command(args)
+  except argparse.ArgumentError as error:
+    sub.error(str(error))
 
 
 def main(argv: list[str] | None = None) -> int:

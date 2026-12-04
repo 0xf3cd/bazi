@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Ningqi Wang (0xf3cd) <https://github.com/0xf3cd>
 
 import json
+import re
 from dataclasses import FrozenInstanceError, asdict, fields, replace
 from pathlib import Path
 from typing import Any
@@ -283,3 +284,156 @@ def test_optional_fields_round_trip(tmp_path: Path) -> None:
     for name in ('objects', 'sources', 'entries')
   }}
   assert _load(data, tmp_path) == original
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
+@pytest.mark.parametrize('registry,field,identifier', [
+  ('objects', 'name', 'stem.ding'), ('sources', 'work', 'source'), ('entries', 'text', 'entry'),
+])
+@pytest.mark.parametrize('missing,unexpected', [(True, False), (False, True), (True, True)])
+def test_field_differences_locate_records(
+  tmp_path: Path, registry: str, field: str, identifier: str, missing: bool, unexpected: bool,
+) -> None:
+  data = _data()
+  record = data[registry][0]
+  if missing:
+    del record[field]
+  if unexpected:
+    record.update(z_extra=1, a_extra=2)
+  with pytest.raises(ValueError) as caught:
+    _load(data, tmp_path)
+  assert str(caught.value) == (
+    f'JSON fields differ: missing={([field] if missing else [])!r}; '
+    f'unexpected={(["a_extra", "z_extra"] if unexpected else [])!r} ({registry}[{identifier!r}])'
+  )
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
+@pytest.mark.parametrize('identifier', [None, '', '  ', 1])
+def test_missing_ids_use_one_based_positions(tmp_path: Path, identifier: object) -> None:
+  data = _data()
+  record: dict[str, Any] = {'unknown': 1}
+  if identifier is not None:
+    record['claim_id'] = identifier
+  data['entries'].insert(0, {'claim_id': 'good', 'objects': ['stem.ding'], 'text': '正文'})
+  data['entries'].append(record)
+  with pytest.raises(ValueError) as caught:
+    _load(data, tmp_path)
+  assert '(entries[3])' in str(caught.value)
+  assert 'missing=' in str(caught.value) and "unexpected=['unknown']" in str(caught.value)
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
+@pytest.mark.parametrize('registry', ['objects', 'sources', 'entries'])
+def test_nonrecords_report_array_position(tmp_path: Path, registry: str) -> None:
+  data = _data()
+  position = len(data[registry]) + 1
+  data[registry].append(None)
+  with pytest.raises(TypeError) as caught:
+    _load(data, tmp_path)
+  assert str(caught.value) == f"Expected JSON object, got <class 'NoneType'> ({registry}[{position}])"
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeObject KnowledgeSource KnowledgeBase.load')
+@pytest.mark.parametrize('registry,field,choices', [
+  ('objects', 'kind', ('tiangan', 'shishen', 'wuxing', 'shensha', 'concept')),
+  ('sources', 'state', ('witnessed', 'editorial', 'unverified', 'repository_attributed')),
+])
+@pytest.mark.parametrize('value', ['coffee', '', '  ', 1])
+def test_fixed_values_name_fields_and_choices(
+  tmp_path: Path, registry: str, field: str, choices: tuple[str, ...], value: Any,
+) -> None:
+  data = _data()
+  original = _load(data, tmp_path)
+  record = next(iter(original.objects.values())) if registry == 'objects' else next(iter(original.sources.values()))
+  data[registry][0][field] = value
+  error_type = TypeError if isinstance(value, int) else ValueError
+  for call in (
+    lambda: replace(record, **{field: value}),
+    lambda: _load(data, tmp_path),
+  ):
+    with pytest.raises(error_type) as caught:
+      call()
+    message = str(caught.value)
+    identifier = data[registry][0]['object_id' if registry == 'objects' else 'source_id']
+    assert f'{registry}[{identifier!r}].{field}' in message
+    assert message.endswith('expected one of: ' + ', '.join(choices))
+    if error_type is TypeError:
+      assert message.startswith('Expected str, got ')
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeSource KnowledgeEntry KnowledgeBase.load')
+@pytest.mark.parametrize('registry,field', [
+  ('sources', 'attribution'), ('sources', 'edition'), ('sources', 'locator'), ('sources', 'url'),
+  ('sources', 'excerpt'), ('sources', 'supports'), ('sources', 'limitations'),
+  ('entries', 'premise'), ('entries', 'viewpoint'), ('entries', 'attribution'),
+])
+@pytest.mark.parametrize('blank', ['   ', '\t\n'])
+def test_optional_text_rejects_only_whitespace(tmp_path: Path, registry: str, field: str, blank: str) -> None:
+  data = _data()
+  original = _load(data, tmp_path)
+  record = original.sources['source'] if registry == 'sources' else original.entries['entry']
+  identifier = 'source' if registry == 'sources' else 'entry'
+  for value in ('', ' 有效文字 \n'):
+    data[registry][0][field] = value
+    loaded = _load(data, tmp_path)
+    assert getattr(getattr(loaded, registry)[identifier], field) == value
+    replacement: dict[str, Any] = {field: value}
+    assert getattr(replace(record, **replacement), field) == value
+  data[registry][0][field] = blank
+  replacement = {field: blank}
+  for call in (
+    lambda: replace(record, **replacement),
+    lambda: _load(data, tmp_path),
+  ):
+    with pytest.raises(ValueError) as caught:
+      call()
+    assert str(caught.value) == f'Expected non-empty text ({registry}[{identifier!r}].{field})'
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
+def test_root_differences_are_separate_and_sorted(tmp_path: Path) -> None:
+  data = _data()
+  del data['objects'], data['entries']
+  data.update(z_extra=[], a_extra=[])
+  with pytest.raises(ValueError) as caught:
+    _load(data, tmp_path)
+  assert str(caught.value) == (
+    "JSON fields differ: missing=['entries', 'objects']; unexpected=['a_extra', 'z_extra'] (knowledge JSON root)"
+  )
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
+def test_array_errors_locate_fields(tmp_path: Path) -> None:
+  data = _data()
+  data['entries'][0]['objects'] = 'stem.ding'
+  with pytest.raises(TypeError) as caught:
+    _load(data, tmp_path)
+  assert str(caught.value) == "Expected JSON array, got <class 'str'> (entries['entry'].objects)"
+  data['entries'] = {}
+  with pytest.raises(TypeError) as caught:
+    _load(data, tmp_path)
+  assert str(caught.value) == "Expected JSON array, got <class 'dict'> (knowledge JSON root.entries)"
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
+@pytest.mark.parametrize('registry,field,value', [
+  ('entries', 'text', None), ('entries', 'extra', 'unexpected'),
+  ('objects', 'kind', 'coffee'), ('entries', 'premise', '  '),
+])
+def test_guide_minimal_file_locates_edit_errors(
+  tmp_path: Path, registry: str, field: str, value: str | None,
+) -> None:
+  guide = (Path(__file__).parents[1] / 'docs/guides/knowledge.md').read_text(encoding='utf-8')
+  block, = re.findall(r'```json\n(.*?)\n```', guide, re.DOTALL)
+  data = json.loads(block)
+  assert _load(data, tmp_path).entry('my.note').text == '我的阅读笔记。'
+  if value is None:
+    del data[registry][0][field]
+  else:
+    data[registry][0][field] = value
+  with pytest.raises(ValueError) as caught:
+    _load(data, tmp_path)
+  message = str(caught.value)
+  assert registry in message and field in message
+  assert ('my.ding' if registry == 'objects' else 'my.note') in message

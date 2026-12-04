@@ -2,6 +2,8 @@
 
 '''按讨论对象查阅知识条目及其出处；不判断命盘适用性。'''
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import MISSING, dataclass, fields
 from functools import cached_property
 from pathlib import Path
@@ -17,7 +19,19 @@ SourceState = Literal['witnessed', 'editorial', 'unverified', 'repository_attrib
 
 _T = TypeVar('_T')
 _SCHEMA_VERSION: Final = 4
+_OBJECT_KINDS: Final = ('tiangan', 'shishen', 'wuxing', 'shensha', 'concept')
 DEFAULT_SOURCE_PATH: Final[Path] = Path(__file__).with_name('knowledge_data.json')
+
+
+@contextmanager
+def _field(record: str, name: str, choices: tuple[str, ...] = ()) -> Iterator[None]:
+  try:
+    yield
+  except (TypeError, ValueError) as error:
+    message = f'{error} ({record}.{name})'
+    if choices:
+      message += f'; expected one of: {", ".join(choices)}'
+    raise type(error)(message) from error
 
 
 @dataclass(frozen=True)
@@ -29,9 +43,13 @@ class KnowledgeObject:
   name:      str
 
   def __post_init__(self) -> None:
-    _text(self.object_id)
-    _choice(self.kind, ('tiangan', 'shishen', 'wuxing', 'shensha', 'concept'))
-    _text(self.name)
+    record = f'objects[{self.object_id!r}]'
+    with _field(record, 'object_id'):
+      _text(self.object_id)
+    with _field(record, 'kind', _OBJECT_KINDS):
+      _choice(self.kind, _OBJECT_KINDS)
+    with _field(record, 'name'):
+      _text(self.name)
 
 
 @dataclass(frozen=True)
@@ -50,15 +68,19 @@ class KnowledgeSource:
   state:       SourceState | None = None
 
   def __post_init__(self) -> None:
-    _text(self.source_id)
-    _text(self.work)
-    for value in (
-      self.attribution, self.edition, self.locator, self.url,
-      self.excerpt, self.supports, self.limitations,
+    record = f'sources[{self.source_id!r}]'
+    for name in ('source_id', 'work'):
+      with _field(record, name):
+        _text(getattr(self, name))
+    for name in (
+      'attribution', 'edition', 'locator', 'url', 'excerpt', 'supports', 'limitations',
     ):
-      _text(value, empty=True)
+      value = getattr(self, name)
+      with _field(record, name):
+        _text(value, empty=isinstance(value, str) and len(value) == 0)
     if self.state is not None:
-      _choice(self.state, get_args(SourceState))
+      with _field(record, 'state', get_args(SourceState)):
+        _choice(self.state, get_args(SourceState))
 
 
 @dataclass(frozen=True)
@@ -80,12 +102,17 @@ class KnowledgeEntry:
   limits:      tuple[str, ...] = ()
 
   def __post_init__(self) -> None:
-    _text(self.claim_id)
-    _text(self.text)
-    for value in (self.premise, self.viewpoint, self.attribution):
-      _text(value, empty=True)
-    for values in (self.objects, self.topics, self.sources, self.limits):
-      _tuple(values, str)
+    record = f'entries[{self.claim_id!r}]'
+    for name in ('claim_id', 'text'):
+      with _field(record, name):
+        _text(getattr(self, name))
+    for name in ('premise', 'viewpoint', 'attribution'):
+      value = getattr(self, name)
+      with _field(record, name):
+        _text(value, empty=isinstance(value, str) and len(value) == 0)
+    for name in ('objects', 'topics', 'sources', 'limits'):
+      with _field(record, name):
+        _tuple(getattr(self, name), str)
     if not self.objects:
       raise ValueError('Entries require discussion objects')
     for values in (self.objects, self.topics, self.sources):
@@ -99,18 +126,26 @@ def _array(value: object) -> list[Any]:
   return value
 
 
-def _decode(record_type: type[_T], value: object) -> _T:
+def _decode(record_type: type[_T], value: object, registry: str, position: int) -> _T:
   attributes = fields(record_type) # type: ignore[arg-type] # 仅接收上方 dataclass 类型。
+  location = f'{registry}[{position}]'
   if not isinstance(value, dict):
-    raise TypeError(f'Expected JSON object, got {type(value)}')
+    raise TypeError(f'Expected JSON object, got {type(value)} ({location})')
+  identifier = value.get(attributes[0].name)
+  if isinstance(identifier, str) and identifier.strip():
+    location = f'{registry}[{identifier!r}]'
   allowed = {field.name for field in attributes}
   required = {field.name for field in attributes if field.default is MISSING}
   if not required <= value.keys() or not value.keys() <= allowed:
-    raise ValueError(f'JSON fields differ: {(required - value.keys()) | (value.keys() - allowed)}')
+    raise ValueError(
+      f'JSON fields differ: missing={sorted(required - value.keys())}; '
+      f'unexpected={sorted(value.keys() - allowed)} ({location})'
+    )
   kwargs = dict(value)
   for field in attributes:
     if field.name in kwargs and get_origin(field.type) is tuple:
-      kwargs[field.name] = tuple(_array(kwargs[field.name]))
+      with _field(location, field.name):
+        kwargs[field.name] = tuple(_array(kwargs[field.name]))
   return record_type(**kwargs)
 
 
@@ -199,10 +234,16 @@ class KnowledgeBase:
       raise ValueError(f'Unsupported schema version type: {type(version)}')
     if version != _SCHEMA_VERSION:
       raise ValueError(f'Unsupported schema version: {version}')
+    with _field('knowledge JSON root', 'objects'):
+      objects = _array(data['objects'])
+    with _field('knowledge JSON root', 'sources'):
+      sources = _array(data['sources'])
+    with _field('knowledge JSON root', 'entries'):
+      entries = _array(data['entries'])
     return cls(
-      tuple(_decode(KnowledgeObject, item) for item in _array(data['objects'])),
-      tuple(_decode(KnowledgeSource, item) for item in _array(data['sources'])),
-      tuple(_decode(KnowledgeEntry, item) for item in _array(data['entries'])),
+      tuple(_decode(KnowledgeObject, item, 'objects', index) for index, item in enumerate(objects, 1)),
+      tuple(_decode(KnowledgeSource, item, 'sources', index) for index, item in enumerate(sources, 1)),
+      tuple(_decode(KnowledgeEntry, item, 'entries', index) for index, item in enumerate(entries, 1)),
     )
 
   @classmethod
