@@ -26,7 +26,11 @@ DEFAULT_SOURCE_PATH: Final[Path] = Path(__file__).with_name('knowledge_data.json
 
 
 def _record_path(registry: str, identifier: object, position: int | None = None) -> str:
-  '''以字符串 ID 内容定位，避免子类 repr 打断校验；无有效 ID 时用序号或注册表名。'''
+  '''以有效字符串 ID 定位记录。
+
+  ID 无效时，有 position 用序号，否则用注册表名。
+  取字符串内容而不调用子类 repr，避免诊断打断校验。
+  '''
   if isinstance(identifier, str) and identifier.strip():
     return f'{registry}[{str.__repr__(identifier)}]'
   return registry if position is None else f'{registry}[{position}]'
@@ -34,7 +38,10 @@ def _record_path(registry: str, identifier: object, position: int | None = None)
 
 @contextmanager
 def _field(record: str, name: str, choices: tuple[str, ...] = ()) -> Iterator[None]:
-  '''给 TypeError／ValueError 追加字段位置和可选值域；异常须仅以消息构造。'''
+  '''给 TypeError／ValueError 追加字段位置；choices 非空时另列合法值。
+
+  被捕获的异常类型须能仅用一个消息字符串重新构造。
+  '''
   try:
     yield
   except (TypeError, ValueError) as error:
@@ -141,7 +148,7 @@ def _array(value: object) -> list[Any]:
 
 
 def _decode(record_type: type[_T], value: object, registry: str, position: int) -> _T:
-  '''首字段为 ID；缺失或无效时以从 1 起算的数组位置报错。'''
+  '''record_type 的首个字段须是 ID；缺失或无效时以从 1 起算的数组位置报错。'''
   attributes = fields(record_type) # type: ignore[arg-type] # 仅接收上方 dataclass 类型。
   location = f'{registry}[{position}]'
   if not isinstance(value, dict):
