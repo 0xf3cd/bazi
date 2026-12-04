@@ -141,6 +141,9 @@ def _decode(record_type: type[_T], value: object, registry: str, position: int) 
       f'JSON fields differ: missing={sorted(required - value.keys())}; '
       f'unexpected={sorted(value.keys() - allowed)} ({location})'
     )
+  if not isinstance(identifier, str) or not identifier.strip():
+    with _field(location, attributes[0].name):
+      _text(identifier)
   kwargs = dict(value)
   for field in attributes:
     if field.name in kwargs and get_origin(field.type) is tuple:

@@ -324,6 +324,23 @@ def test_missing_ids_use_one_based_positions(tmp_path: Path, identifier: object)
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
+@pytest.mark.parametrize('registry,key', [
+  ('objects', 'object_id'), ('sources', 'source_id'), ('entries', 'claim_id'),
+])
+@pytest.mark.parametrize('identifier', [None, '', '  ', 1])
+def test_invalid_ids_locate_the_array_position(
+  tmp_path: Path, registry: str, key: str, identifier: object,
+) -> None:
+  data = _data()
+  data[registry][0][key] = identifier
+  error_type = ValueError if isinstance(identifier, str) else TypeError
+  with pytest.raises(error_type) as caught:
+    _load(data, tmp_path)
+  assert str(caught.value).startswith('Expected ')
+  assert str(caught.value).endswith(f'({registry}[1].{key})')
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
 @pytest.mark.parametrize('registry', ['objects', 'sources', 'entries'])
 def test_nonrecords_report_array_position(tmp_path: Path, registry: str) -> None:
   data = _data()
