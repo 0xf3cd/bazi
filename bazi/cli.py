@@ -423,7 +423,7 @@ def _chart_main(args: argparse.Namespace) -> int:
 
 
 _PROG: Final[str] = 'bazi'
-_GENDERS: Final = ('男', '女', 'male', 'female')
+_GENDERS: Final[tuple[str, ...]] = ('男', '女', 'male', 'female')
 
 # `--list-values` 的取值与知识过滤选项同名；右侧是 `KnowledgeBase.filter_values` 的维度名。
 _LIST_DIMENSIONS: Final[dict[str, str]] = {

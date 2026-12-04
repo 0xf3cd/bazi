@@ -517,3 +517,16 @@ def test_id_validation_does_not_call_repr(record_type: type[Any], args: tuple[An
       record_type(value, *args)
   record = record_type(UnprintableText('identifier'), *args)
   assert getattr(record, fields(record_type)[0].name) == 'identifier'
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeEntry')
+@pytest.mark.parametrize('field', ['objects', 'topics', 'sources'])
+def test_duplicate_text_does_not_call_repr(field: str) -> None:
+  class UnprintableText(str):
+    def __repr__(self) -> str:
+      raise RuntimeError('Unexpected repr call')
+  value = UnprintableText('reference')
+  replacements: dict[str, Any] = {field: (value, value)}
+  with pytest.raises(ValueError) as caught:
+    replace(KnowledgeEntry('entry', ('object',), '正文'), **replacements)
+  assert str(caught.value) == f"Duplicate reference: ['reference'] (entries['entry'].{field})"

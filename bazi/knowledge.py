@@ -26,7 +26,7 @@ DEFAULT_SOURCE_PATH: Final[Path] = Path(__file__).with_name('knowledge_data.json
 
 
 def _record_path(registry: str, identifier: object, position: int | None = None) -> str:
-  '''以有效字符串 ID 定位记录，否则使用序号或注册表名。'''
+  '''以字符串 ID 内容定位，避免子类 repr 打断校验；无有效 ID 时用序号或注册表名。'''
   if isinstance(identifier, str) and identifier.strip():
     return f'{registry}[{str.__repr__(identifier)}]'
   return registry if position is None else f'{registry}[{position}]'
@@ -34,7 +34,7 @@ def _record_path(registry: str, identifier: object, position: int | None = None)
 
 @contextmanager
 def _field(record: str, name: str, choices: tuple[str, ...] = ()) -> Iterator[None]:
-  '''给 TypeError／ValueError 追加字段位置；异常须仅以消息构造。'''
+  '''给 TypeError／ValueError 追加字段位置和可选值域；异常须仅以消息构造。'''
   try:
     yield
   except (TypeError, ValueError) as error:
@@ -123,13 +123,13 @@ class KnowledgeEntry:
     for name in ('objects', 'topics', 'sources', 'limits'):
       with _field(record, name):
         _tuple(getattr(self, name), str)
-    with _field(record, 'objects'):
-      if not self.objects:
+    if not self.objects:
+      with _field(record, 'objects'):
         raise ValueError('Entries require discussion objects')
     for name in ('objects', 'topics', 'sources'):
       values = getattr(self, name)
-      if len(set(values)) != len(values):
-        repeated = sorted(str.__str__(value) for value, count in Counter(values).items() if count > 1)
+      repeated = sorted(str.__str__(value) for value, count in Counter(values).items() if count > 1)
+      if repeated:
         with _field(record, name):
           raise ValueError(f'Duplicate reference: {repeated}')
 
