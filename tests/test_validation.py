@@ -16,7 +16,7 @@ def test_shared_validation_keeps_values_messages() -> None:
   _tuple((True,), int)
   assert _pairs([('a', 1), ('b', 2)]) == {'a': 1, 'b': 2}
   original = {'a': 1}
-  assert _mapping(original, ('a',)) is original
+  assert _mapping(original, ('a',), 'test root') is original
   with pytest.raises(TypeError, match="^Expected str, got <class 'int'>$"):
     _text(1)
   with pytest.raises(ValueError, match='^Expected non-empty text$'):
@@ -34,9 +34,9 @@ def test_shared_validation_keeps_values_messages() -> None:
   with pytest.raises(ValueError, match='^Duplicate JSON key: a$'):
     _pairs([('a', 1), ('a', 2)])
   with pytest.raises(TypeError, match="^Expected JSON object, got <class 'list'>$"):
-    _mapping([], ())
+    _mapping([], (), 'test root')
   with pytest.raises(ValueError, match="^JSON fields differ: .*a.*$"):
-    _mapping({'a': 1}, ())
+    _mapping({'a': 1}, (), 'test root')
 
 
 def test_parser_recursion_does_not_hide_bugs(monkeypatch: pytest.MonkeyPatch) -> None:

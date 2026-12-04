@@ -37,6 +37,12 @@ for entry in kb.query(天干.丁, topic='定义'):
 分别保存 {py:class}`~bazi.knowledge.KnowledgeObject`、{py:class}`~bazi.knowledge.KnowledgeSource`
 和 {py:class}`~bazi.knowledge.KnowledgeEntry`，完整字段见各类型的 API 参考。
 
+对象必填 `object_id`、`kind`、`name`；`kind` 只接受下列值：
+
+| 字段 | 合法值 |
+| --- | --- |
+| `kind` | `tiangan`、`shishen`、`wuxing`、`shensha`、`concept` |
+
 (knowledge-sources)=
 ## 条目的来源
 
@@ -185,6 +191,8 @@ for entry in kb.query('胎元', viewpoint='三百日候选待核'):
 | `state` | 字符串或 `null` | 来源状态：`witnessed`、`editorial`、`unverified`、`repository_attributed`；可不填。 |
 
 省略的数组字段为空元组，省略的字符串字段为空串；`state` 省略或填 `null` 时为 `None`。
+除 `state` 外，可选字符串可以填 `""`，但不能只含空格、制表符或换行；有效文字的首尾空白按原样保留。
+`state` 只能填表中列出的状态或 `null`，不接受空串。
 
 `witnessed` 表示已核原文出处，`editorial` 表示原创说明，`unverified` 表示来源尚未核实，
 `repository_attributed` 表示仓内规则实现的归属。未填状态不表示已核实。
@@ -289,11 +297,32 @@ finally:
 }
 ```
 
-加载检查字段类型、重复键／ID和断引用，不要求来源数量或证明内容正确。
+加载检查字段类型、必填字段、未知字段、固定取值、非空文字、重复键／ID 和断引用，
+不要求来源数量，也不证明内容正确。`kind` 的值域见[按名称或 ID 找对象](#按名称或-id-找对象)，
+来源 `state` 的值域见“来源与前提”。
+缺字段与多余字段分别报告，例如删掉上例条目的 `text`：
+
+```text
+JSON fields differ: missing=['text']; unexpected=[] (entries['my.note'])
+```
+
+字段检查消息中的 `entries`、`objects`、`sources` 指向对应注册表，随后是记录 ID 和出错字段。
+没有有效 ID 时用数组位置定位，从 1 起算；例如 `entries[2]` 指第二条记录。
+顶层字段错误标为“knowledge JSON root”。非法固定值会列出合法值。
+库调用遇到类型错误抛 `TypeError`，值或引用错误抛 `ValueError`。
+空 `objects` 或重复引用也会指出条目与字段，重复引用会列出重复值。
+重复 ID 的消息末尾用 `KnowledgeBase.objects`、`KnowledgeBase.sources` 或 `KnowledgeBase.entries` 标出注册表。
+JSON 语法错误报告行列位置；同一 JSON 对象写了两次同名键时，只报告重复键名。
 对象名称可以重名，但一个对象的 ID 不能与另一个对象的名称相同；加载时会拒绝这种冲突，
 以保证按 ID 查询能准确定位对象。同一对象的 ID 与名称可以相同。
 断引用时 `ValueError` 会指出未知 ID 与条目；把引用改回已有记录，或补齐对应记录后再加载。
 精确条件见 {doc}`../api-contract`。
+
+用 `bazi knowledge --validate-knowledge --knowledge-source edited.json` 检查自己的文件，
+成功时列出条目、对象、来源三项计数。
+校验只检查结构与引用，不逐条渲染正文；含孤立代理字符转义的文件可以加载并通过校验。
+CLI 输出所选知识正文或筛选值前会检查 UTF-8，遇到代理字符时以退出码 2 报错；
+正文错误带条目 ID，筛选值错误带维度名。未选中的正文不受这次输出检查。
 
 ## 不建命盘浏览判据目录
 
