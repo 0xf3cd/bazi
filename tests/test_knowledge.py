@@ -454,3 +454,66 @@ def test_guide_minimal_file_locates_edit_errors(
   message = str(caught.value)
   assert registry in message and field in message
   assert ('my.ding' if registry == 'objects' else 'my.note') in message
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeEntry KnowledgeBase.load')
+@pytest.mark.parametrize('field,values,reason', [
+  ('objects', [], 'Entries require discussion objects'),
+  ('objects', ['stem.ding', 'stem.ding'], "Duplicate reference: ['stem.ding']"),
+  ('topics', ['a', 'a', 'b', 'b'], "Duplicate reference: ['a', 'b']"),
+  ('sources', ['source', 'source'], "Duplicate reference: ['source']"),
+])
+def test_container_errors_locate_fields(
+  tmp_path: Path, field: str, values: list[str], reason: str,
+) -> None:
+  data = _data()
+  record = _load(data, tmp_path).entry('entry')
+  data['entries'][0][field] = values
+  replacements: dict[str, Any] = {field: tuple(values)}
+  for call in (
+    lambda: replace(record, **replacements),
+    lambda: _load(data, tmp_path),
+  ):
+    with pytest.raises(ValueError) as caught:
+      call()
+    assert str(caught.value) == f"{reason} (entries['entry'].{field})"
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase KnowledgeBase.load')
+@pytest.mark.parametrize('registry', ['objects', 'sources', 'entries'])
+def test_duplicate_ids_locate_the_registry(tmp_path: Path, registry: str) -> None:
+  data = _data()
+  original = _load(data, tmp_path)
+  identifier = next(iter(getattr(original, registry)))
+  records: list[Any] = [
+    tuple(original.objects.values()), tuple(original.sources.values()), tuple(original.entries.values()),
+  ]
+  index = ('objects', 'sources', 'entries').index(registry)
+  records[index] += (records[index][0],)
+  data[registry].append(data[registry][0])
+  for call in (lambda: KnowledgeBase(*records), lambda: _load(data, tmp_path)):
+    with pytest.raises(ValueError) as caught:
+      call()
+    assert str(caught.value) == f'Duplicate identifier: {identifier} (KnowledgeBase.{registry})'
+
+
+@pytest.mark.input_contract('bazi.knowledge', 'KnowledgeObject KnowledgeSource KnowledgeEntry')
+@pytest.mark.parametrize('record_type,args', [
+  (KnowledgeObject, ('tiangan', '对象')), (KnowledgeSource, ('作品',)),
+  (KnowledgeEntry, (('object',), '正文')),
+])
+def test_id_validation_does_not_call_repr(record_type: type[Any], args: tuple[Any, ...]) -> None:
+  class Unprintable:
+    def __repr__(self) -> str:
+      raise RuntimeError('Unexpected repr call')
+  class UnprintableText(str):
+    def __repr__(self) -> str:
+      raise RuntimeError('Unexpected repr call')
+  nested: list[object] = []
+  for _ in range(2000):
+    nested = [nested]
+  for value in (10**5000, Unprintable(), nested):
+    with pytest.raises(TypeError, match='^Expected str, got '):
+      record_type(value, *args)
+  record = record_type(UnprintableText('identifier'), *args)
+  assert getattr(record, fields(record_type)[0].name) == 'identifier'

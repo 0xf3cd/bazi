@@ -300,14 +300,48 @@ def test_non_utf8_stdout_is_not_an_input_error(tmp_path: Path) -> None:
   assert 'bazi knowledge: error:' not in result.stderr
 
 
+@pytest.mark.optimized
 def test_export_checks_encoding_before_opening(
   tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
   target = tmp_path / 'existing.txt'
   target.write_text('previous export', encoding='utf-8')
   monkeypatch.setattr(cli, '_get_basic_info', lambda chart: '\ud800')
-  with pytest.raises(SystemExit) as caught:
+  with pytest.raises(ValueError, match='^Unsupported surrogate in text; expected UTF-8$'):
     cli.main(['chart', '--seed', '42', '--output', str(target)])
-  assert caught.value.code == 2
-  assert capsys.readouterr().err.endswith('bazi chart: error: Unsupported surrogate in text; expected UTF-8\n')
+  captured = capsys.readouterr()
+  assert captured.out == captured.err == ''
   assert target.read_text(encoding='utf-8') == 'previous export'
+
+
+@pytest.mark.optimized
+@pytest.mark.parametrize('optimized', [False, True])
+@pytest.mark.parametrize('exporting', [False, True])
+def test_ambiguous_surrogate_ids_use_error_exit(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str], optimized: bool, exporting: bool,
+) -> None:
+  source = tmp_path / 'ambiguous.json'
+  source.write_text(json.dumps({
+    'schema_version': 4,
+    'objects': [
+      {'object_id': 'good', 'kind': 'tiangan', 'name': '甲'},
+      {'object_id': 'bad\ud800', 'kind': 'tiangan', 'name': '甲'},
+    ],
+    'sources': [], 'entries': [],
+  }), encoding='utf-8')
+  target = tmp_path / 'existing.txt'
+  target.write_text('previous export', encoding='utf-8')
+  args = [
+    'chart', '--birth-time', '2024-04-10 12:00', '--gender', 'male',
+    '--knowledge', '--knowledge-source', str(source),
+    *(['--output', str(target)] if exporting else []),
+  ]
+  with pytest.raises(SystemExit) as caught:
+    cli.main(args)
+  assert caught.value.code == 2
+  captured = capsys.readouterr()
+  assert captured.out == ''
+  assert captured.err.endswith('bazi chart: error: Unsupported surrogate in text; expected UTF-8 (object_id)\n')
+  result = run_cli(tmp_path, *args, optimized=optimized, env={'PYTHONIOENCODING': 'utf-8:strict'})
+  assert_cli_error(result, 'chart', 'expected UTF-8 (object_id)')
+  assert result.stdout == '' and target.read_text(encoding='utf-8') == 'previous export'

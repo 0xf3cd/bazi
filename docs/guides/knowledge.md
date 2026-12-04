@@ -304,10 +304,13 @@ finally:
 JSON fields differ: missing=['text']; unexpected=[] (entries['my.note'])
 ```
 
-消息中的 `entries`、`objects`、`sources` 指向对应注册表，随后是记录 ID 和出错字段。
+字段检查消息中的 `entries`、`objects`、`sources` 指向对应注册表，随后是记录 ID 和出错字段。
 没有有效 ID 时用数组位置定位，从 1 起算；例如 `entries[2]` 指第二条记录。
 顶层字段错误标为“knowledge JSON root”。非法固定值会列出合法值；类型错误仍为 `TypeError`，
 值或引用错误仍为 `ValueError`。
+空 `objects` 或重复引用也会指出条目与字段，重复引用会列出重复值。
+重复 ID 通过 `KnowledgeBase.objects`、`KnowledgeBase.sources` 或 `KnowledgeBase.entries` 定位注册表。
+JSON 语法错误报告行列位置；解析层的重复 JSON 键只报告重复键名。
 对象名称可以重名，但一个对象的 ID 不能与另一个对象的名称相同；加载时会拒绝这种冲突，
 以保证按 ID 查询能准确定位对象。同一对象的 ID 与名称可以相同。
 断引用时 `ValueError` 会指出未知 ID 与条目；把引用改回已有记录，或补齐对应记录后再加载。

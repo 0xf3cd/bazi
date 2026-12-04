@@ -41,13 +41,13 @@ def _pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
   return result
 
 
-def _mapping(value: object, keys: tuple[str, ...]) -> dict[str, Any]:
+def _mapping(value: object, keys: tuple[str, ...], location: str) -> dict[str, Any]:
   if not isinstance(value, dict):
     raise TypeError(f'Expected JSON object, got {type(value)}')
   if set(value) != set(keys):
     raise ValueError(
       f'JSON fields differ: missing={sorted(set(keys) - value.keys())}; '
-      f'unexpected={sorted(value.keys() - set(keys))} (knowledge JSON root)'
+      f'unexpected={sorted(value.keys() - set(keys))} ({location})'
     )
   return value
 

@@ -2,6 +2,7 @@
 
 '''按讨论对象查阅知识条目及其出处；不判断命盘适用性。'''
 
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import MISSING, dataclass, fields
@@ -20,11 +21,20 @@ SourceState = Literal['witnessed', 'editorial', 'unverified', 'repository_attrib
 _T = TypeVar('_T')
 _SCHEMA_VERSION: Final = 4
 _OBJECT_KINDS: Final = ('tiangan', 'shishen', 'wuxing', 'shensha', 'concept')
+_JSON_ROOT: Final = 'knowledge JSON root'
 DEFAULT_SOURCE_PATH: Final[Path] = Path(__file__).with_name('knowledge_data.json')
+
+
+def _record_path(registry: str, identifier: object, position: int | None = None) -> str:
+  '''以有效字符串 ID 定位记录，否则使用序号或注册表名。'''
+  if isinstance(identifier, str) and identifier.strip():
+    return f'{registry}[{str.__repr__(identifier)}]'
+  return registry if position is None else f'{registry}[{position}]'
 
 
 @contextmanager
 def _field(record: str, name: str, choices: tuple[str, ...] = ()) -> Iterator[None]:
+  '''给 TypeError／ValueError 追加字段位置；异常须仅以消息构造。'''
   try:
     yield
   except (TypeError, ValueError) as error:
@@ -43,7 +53,7 @@ class KnowledgeObject:
   name:      str
 
   def __post_init__(self) -> None:
-    record = f'objects[{self.object_id!r}]'
+    record = _record_path('objects', self.object_id)
     with _field(record, 'object_id'):
       _text(self.object_id)
     with _field(record, 'kind', _OBJECT_KINDS):
@@ -68,7 +78,7 @@ class KnowledgeSource:
   state:       SourceState | None = None
 
   def __post_init__(self) -> None:
-    record = f'sources[{self.source_id!r}]'
+    record = _record_path('sources', self.source_id)
     for name in ('source_id', 'work'):
       with _field(record, name):
         _text(getattr(self, name))
@@ -102,7 +112,7 @@ class KnowledgeEntry:
   limits:      tuple[str, ...] = ()
 
   def __post_init__(self) -> None:
-    record = f'entries[{self.claim_id!r}]'
+    record = _record_path('entries', self.claim_id)
     for name in ('claim_id', 'text'):
       with _field(record, name):
         _text(getattr(self, name))
@@ -113,11 +123,15 @@ class KnowledgeEntry:
     for name in ('objects', 'topics', 'sources', 'limits'):
       with _field(record, name):
         _tuple(getattr(self, name), str)
-    if not self.objects:
-      raise ValueError('Entries require discussion objects')
-    for values in (self.objects, self.topics, self.sources):
+    with _field(record, 'objects'):
+      if not self.objects:
+        raise ValueError('Entries require discussion objects')
+    for name in ('objects', 'topics', 'sources'):
+      values = getattr(self, name)
       if len(set(values)) != len(values):
-        raise ValueError(f'Duplicate reference: {self.claim_id}')
+        repeated = sorted(str.__str__(value) for value, count in Counter(values).items() if count > 1)
+        with _field(record, name):
+          raise ValueError(f'Duplicate reference: {repeated}')
 
 
 def _array(value: object) -> list[Any]:
@@ -127,13 +141,13 @@ def _array(value: object) -> list[Any]:
 
 
 def _decode(record_type: type[_T], value: object, registry: str, position: int) -> _T:
+  '''首字段为 ID；缺失或无效时以从 1 起算的数组位置报错。'''
   attributes = fields(record_type) # type: ignore[arg-type] # 仅接收上方 dataclass 类型。
   location = f'{registry}[{position}]'
   if not isinstance(value, dict):
     raise TypeError(f'Expected JSON object, got {type(value)} ({location})')
   identifier = value.get(attributes[0].name)
-  if isinstance(identifier, str) and identifier.strip():
-    location = f'{registry}[{identifier!r}]'
+  location = _record_path(registry, identifier, position)
   allowed = {field.name for field in attributes}
   required = {field.name for field in attributes if field.default is MISSING}
   if not required <= value.keys() or not value.keys() <= allowed:
@@ -141,9 +155,8 @@ def _decode(record_type: type[_T], value: object, registry: str, position: int) 
       f'JSON fields differ: missing={sorted(required - value.keys())}; '
       f'unexpected={sorted(value.keys() - allowed)} ({location})'
     )
-  if not isinstance(identifier, str) or not identifier.strip():
-    with _field(location, attributes[0].name):
-      _text(identifier)
+  with _field(location, attributes[0].name):
+    _text(identifier)
   kwargs = dict(value)
   for field in attributes:
     if field.name in kwargs and get_origin(field.type) is tuple:
@@ -181,9 +194,12 @@ class KnowledgeBase:
       (objects, KnowledgeObject), (sources, KnowledgeSource), (entries, KnowledgeEntry),
     ):
       _tuple(values, member_type)
-    self._objects: Final = _registry(objects, 'object_id')
-    self._sources: Final = _registry(sources, 'source_id')
-    self._entries: Final = _registry(entries, 'claim_id')
+    with _field('KnowledgeBase', 'objects'):
+      self._objects: Final = _registry(objects, 'object_id')
+    with _field('KnowledgeBase', 'sources'):
+      self._sources: Final = _registry(sources, 'source_id')
+    with _field('KnowledgeBase', 'entries'):
+      self._entries: Final = _registry(entries, 'claim_id')
 
     for obj in objects:
       if obj.name in self.objects and obj.name != obj.object_id:
@@ -231,17 +247,17 @@ class KnowledgeBase:
 
   @classmethod
   def _from_data(cls, value: Any) -> 'KnowledgeBase':
-    data = _mapping(value, ('schema_version', 'objects', 'sources', 'entries'))
+    data = _mapping(value, ('schema_version', 'objects', 'sources', 'entries'), _JSON_ROOT)
     version = data['schema_version']
     if type(version) is not int:
       raise ValueError(f'Unsupported schema version type: {type(version)}')
     if version != _SCHEMA_VERSION:
       raise ValueError(f'Unsupported schema version: {version}')
-    with _field('knowledge JSON root', 'objects'):
+    with _field(_JSON_ROOT, 'objects'):
       objects = _array(data['objects'])
-    with _field('knowledge JSON root', 'sources'):
+    with _field(_JSON_ROOT, 'sources'):
       sources = _array(data['sources'])
-    with _field('knowledge JSON root', 'entries'):
+    with _field(_JSON_ROOT, 'entries'):
       entries = _array(data['entries'])
     return cls(
       tuple(_decode(KnowledgeObject, item, 'objects', index) for index, item in enumerate(objects, 1)),

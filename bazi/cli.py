@@ -43,6 +43,7 @@ def _input_errors(
   *,
   hint: str = '',
 ) -> Iterator[None]:
+  '''将指定输入异常转为 ArgumentError；hint 原样附在消息后。'''
   try:
     yield
   except errors as error:
@@ -50,16 +51,21 @@ def _input_errors(
 
 
 def _load_knowledge(path: Path | None) -> KnowledgeBase:
-  try:
-    return KnowledgeBase.load(path)
-  except RecursionError:
-    raise argparse.ArgumentError(None, 'Knowledge JSON nesting exceeds parser limit') from None
+  with _input_errors():
+    try:
+      return KnowledgeBase.load(path)
+    except RecursionError:
+      raise argparse.ArgumentError(None, 'Knowledge JSON nesting exceeds parser limit') from None
+
+
+def _check_knowledge_text(text: str, location: str) -> None:
+  with _input_errors((ValueError,), hint=f' ({location})'):
+    _utf8(text)
 
 
 def _knowledge_text(knowledge: KnowledgeBase, entry: KnowledgeEntry, *, show_sources: bool) -> str:
   text = knowledge.render(entry, show_sources=show_sources)
-  with _input_errors((ValueError,), hint=f' (entry {entry.claim_id!r})'):
-    _utf8(text)
+  _check_knowledge_text(text, f'entry {entry.claim_id!r}')
   return text
 
 
@@ -198,7 +204,9 @@ def _chart_knowledge(
     try:
       entries = knowledge.query(subject)
     except ValueError as error:
-      lines.append(f'无法查阅：{error}')
+      text = f'无法查阅：{error}'
+      _check_knowledge_text(text, 'object_id')
+      lines.append(text)
       continue
     for entry in entries:
       if entry.claim_id not in seen:
@@ -407,8 +415,7 @@ def _chart_main(args: argparse.Namespace) -> int:
     text += '\n' + _relationship_text(chart)
   text += knowledge_text
   if args.output is not None:
-    with _input_errors((ValueError,)):
-      _utf8(text)
+    _utf8(text)
     with _input_errors((OSError,)):
       args.output.write_text(_ANSI_ESCAPE.sub('', text) + '\n', encoding='utf-8')
   print(text)
@@ -416,6 +423,7 @@ def _chart_main(args: argparse.Namespace) -> int:
 
 
 _PROG: Final[str] = 'bazi'
+_GENDERS: Final = ('男', '女', 'male', 'female')
 
 # `--list-values` 的取值与知识过滤选项同名；右侧是 `KnowledgeBase.filter_values` 的维度名。
 _LIST_DIMENSIONS: Final[dict[str, str]] = {
@@ -451,7 +459,7 @@ def _check_reading_options(args: argparse.Namespace) -> None:
 def _add_chart_arguments(parser: argparse.ArgumentParser) -> None:
   basic = parser.add_argument_group('出生信息（都不给则随机生成一张盘）')
   basic.add_argument('--birth-time', help='公历出生时刻；默认按东八区钟填写，不换算时区。')
-  basic.add_argument('--gender', choices=('男', '女', 'male', 'female'), help='与 --birth-time 成对给出。')
+  basic.add_argument('--gender', choices=_GENDERS, help='与 --birth-time 成对给出。')
   more = parser.add_argument_group('更多选项（都可省略）')
   more.add_argument('--seed', type=int, help='重放随机命盘的种子；随机命盘的种子会打印在第一行。')
   more.add_argument('--precision', help='出生精度：day（日）、hour（时）、minute（分），默认 day；须配 --birth-time。')
@@ -483,7 +491,7 @@ def _add_match_arguments(parser: argparse.ArgumentParser) -> None:
   parser.add_argument('criterion', nargs='?', metavar='判据ID', help='不给则列出全部判据；只给 ID 则说明该判据与所需输入；再给任何选项就是求值。')
   common = parser.add_argument_group('求值所需')
   common.add_argument('--birth-time', help='公历出生时刻；默认按东八区钟填写，不换算时区。')
-  common.add_argument('--gender', choices=('男', '女', 'male', 'female'), help='命盘性别。')
+  common.add_argument('--gender', choices=_GENDERS, help='命盘性别。')
   common.add_argument('--observation-scope', choices=get_args(ScopeName), help='判别范围，须显式选择；各判据支持的范围见判据说明。')
   more = parser.add_argument_group('更多选项（按判据说明所需给出，其余可省略）')
   more.add_argument('--ganzhi-year', type=int, help='干支年坐标，写公历年份数字，如 2024。')
@@ -516,7 +524,7 @@ def _command_parser() -> argparse.ArgumentParser:
   )
   tasks = parser.add_subparsers(dest='command', metavar='<任务>', required=True)
   for name, summary, usage, add in (
-    ('chart', '展示命盘；不给出生信息就随机生成', '[--birth-time 时刻 --gender 男|女|male|female] [选项]', _add_chart_arguments),
+    ('chart', '展示命盘；不给出生信息就随机生成', f'[--birth-time 时刻 --gender {"|".join(_GENDERS)}] [选项]', _add_chart_arguments),
     ('knowledge', '查询、校验解释知识，不需要命盘', '[对象] [查询条件] [选项]', _add_knowledge_arguments),
     ('match', '查看判据，或对给定命盘判别前提', '[判据ID] [选项]', _add_match_arguments),
   ):
@@ -525,9 +533,8 @@ def _command_parser() -> argparse.ArgumentParser:
 
 
 def _knowledge_overview(args: argparse.Namespace) -> int:
-  with _input_errors():
-    knowledge = _load_knowledge(args.knowledge_source)
-    sizes = {flag: len(knowledge.filter_values(dimension)) for flag, dimension in _LIST_DIMENSIONS.items()}
+  knowledge = _load_knowledge(args.knowledge_source)
+  sizes = {flag: len(knowledge.filter_values(dimension)) for flag, dimension in _LIST_DIMENSIONS.items()}
   print(f'知识库：{_knowledge_counts(knowledge)}。')
   print('可用来筛选的条件（--list-values 条件名 查看全部合法值）：')
   for flag, size in sizes.items():
@@ -556,11 +563,9 @@ def _knowledge_command(args: argparse.Namespace) -> int:
     if query or args.validate_knowledge:
       raise argparse.ArgumentError(None, '--list-values only lists values; use it without queries or validation')
     dimension = _LIST_DIMENSIONS[args.list_values]
-    with _input_errors():
-      values = _load_knowledge(args.knowledge_source).filter_values(dimension)
+    values = _load_knowledge(args.knowledge_source).filter_values(dimension)
     for value in values:
-      with _input_errors((ValueError,), hint=f' ({dimension})'):
-        _utf8(value)
+      _check_knowledge_text(value, dimension)
     for value in values:
       print(value)
     return 0
