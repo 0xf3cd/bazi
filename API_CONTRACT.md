@@ -261,8 +261,8 @@ Python 3.13+ 的 `copy.replace` 同样守住值域，普通运行与 `-O` 一致
 `KongwangResult.anchor`、`StarAppearance.layer`、`ChartOccurrence.layer` 使用不继承 `str` 的枚举。
 判断用成员，如 `result.anchor is Zhu.年`、`appearance.layer is TianganLayer.明干`；
 与 `'year'`、`'visible'` 等字符串比较、作 `in` 判断或关键字类模式匹配不会命中，且不一定报错。
-打印 `Zhu`／`TianganLayer` 用 `str(value)` 取得中文值，打印 `TransitKind` 用 `.value`。
-位置／明藏层显示使用枚举中文值，如 `natal.月`、`藏干`；`scope`、`origin`、`kind` 使用各自的标签。
+`str(Zhu.月)` 和 `str(TianganLayer.藏干)` 分别给出「月」和「藏干」，`TransitKind.LIUNIAN.value` 为 `liunian`。
+`ContextResult.render()` 展示为「月柱」「流年」「藏干」等中文标签；程序应直接读取结果字段。
 
 别名的穷尽分支示例与类型检查说明见[集成指南](docs/guides/integration.md#读取枚举字段)。
 
@@ -274,7 +274,7 @@ Python 3.13+ 的 `copy.replace` 同样守住值域，普通运行与 `-O` 一致
 `chart` 默认随机生成，打印种子，可用 `--seed 整数` 重放。
 固定输入须同时给 `--birth-time`、`--gender`，不能与 `--seed` 组合。
 性别、精度、地点与时区输入沿用库的写法和时间口径。
-`knowledge` 沿用下节的名称、ID 与字面搜索语义，无匹配输出“无匹配条目。”。
+`knowledge` 沿用下节的名称、ID 与字面搜索语义，无匹配时提示如何调整查询。
 `chart` 默认只展示盘面事实，`--transits`、`--relationship` 分别追加流运与婚恋报告。
 `chart` 与 `match` 只有加 `--knowledge` 才加载正文；`--knowledge-source`、`--show-sources` 须与它同用。
 `chart` 的知识按日主与三处非日主明干、全部藏干对应的十神分组，同次输出按条目 ID 去重。

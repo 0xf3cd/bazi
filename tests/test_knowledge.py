@@ -125,6 +125,11 @@ def test_mixed_sources_and_render_limits(tmp_path: Path) -> None:
   detailed = knowledge.render(entry, show_sources=True)
   for text in ('须结合命盘', '不推断事件', '读法一', '作者', '夹注，不能当正文。', 'unverified', '出处'):
     assert text in short and text in detailed
+  assert [line for line in short.splitlines() if line.startswith('来源状态：')] == [
+    '来源状态：原文出处已核', '来源状态：来源未核实',
+  ]
+  assert knowledge.sources['source'].state == 'witnessed'
+  assert knowledge.sources['unverified'].state == 'unverified'
   assert '原文：甲,丁.' not in short and '原文：甲,丁.' in detailed
   for key in ('edition', 'locator', 'url', 'supports', 'attribution'):
     assert data['sources'][0][key] in detailed

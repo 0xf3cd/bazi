@@ -74,10 +74,10 @@ def test_pillar_lines_match_chart_fields(rng: random.Random) -> None:
 
 def test_header_follows_birth_input_kind() -> None:
   default_lines = basic_text(DEFAULT_CHART).splitlines()
-  assert default_lines[1] == '日元戊土，male，生于 2000-01-01'
+  assert default_lines[1] == '日元戊土，男，生于 2000-01-01'
   assert '出生时刻：2000-01-01T12:00:00' in default_lines
   location_lines = basic_text(LOCATION_CHART).splitlines()
-  assert '日元戊土，female，真太阳时日期：2000-01-01' in location_lines
+  assert '日元戊土，女，真太阳时日期：2000-01-01' in location_lines
   assert '民用出生时刻（固定出生地偏移）：2000-01-01T12:00:00-05:00；经度=-75.0' in location_lines
   assert not any(line.startswith('出生时刻：') for line in location_lines)
 

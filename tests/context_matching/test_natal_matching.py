@@ -28,7 +28,7 @@ def test_literal_witnesses_and_negative_control() -> None:
   )
   assert tuple((str(o.position), o.index, str(o.ganzhi), str(o.layer), str(o.stem), str(o.shishen)) for o in occurrences(result)) == expected
   assert all(isinstance(o.position, Zhu) for o in occurrences(result))
-  assert any(line.startswith('证据：natal.月；') for line in result.render().splitlines())
+  assert any(line.startswith('证据：月柱 ') for line in result.render().splitlines())
   assert result.criterion.status == 'SATISFIED' and result.criterion.scope_complete
   assert result.criterion.reason == 'premise_satisfied'
   assert result.reference_ids == LEGAL

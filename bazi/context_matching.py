@@ -2,7 +2,6 @@
 
 '''仓内原作参考文字的显式范围前提判别；不判断现实事件、力量或有效制化。'''
 
-import json
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from typing import ClassVar, Final, Literal, NamedTuple, TypeVar
@@ -13,6 +12,7 @@ from .common import frozendict
 from .defines import Zhu, Dizhi, Ganzhi, Tiangan, TianganLayer, Shishen, DizhiRelation
 from .analyzer.relationship import RelationshipEvidence, spouse_evidence
 from ._validation import _choice, _utf8
+from .school import BaziPrecision, BaziSchool, DayunYearRule
 from .transit_chart import TransitChart
 from .transits import TransitKind, TransitSet
 from .utils.bazi_utils import hidden_tiangans, shishen
@@ -20,6 +20,12 @@ from .utils.bazi_utils import hidden_tiangans, shishen
 
 '''完整前提判别，独立于知识整理状态。'''
 MatchStatus = Literal['SATISFIED', 'NOT_SATISFIED', 'UNKNOWN']
+
+_MATCH_STATUS_LABELS: Final[frozendict[MatchStatus, str]] = frozendict({
+  'SATISFIED':     '满足',
+  'NOT_SATISFIED': '不满足',
+  'UNKNOWN':       '无法判断',
+})
 
 '''说明判据为何满足、不满足或无法判断。
 判据是要检查的命盘条件，例如选定范围内正官与七杀是否都出现。
@@ -29,11 +35,33 @@ CriterionReason = Literal[
   'missing_transit_coordinate', 'transit_unavailable',
 ]
 
+_CRITERION_REASON_LABELS: Final[frozendict[CriterionReason, str]] = frozendict({
+  'premise_satisfied':              '判据条件满足',
+  'required_classification_absent': '缺少所需事实',
+  'day_master_differs':             '日主不符',
+  'female_gate_false':              '不满足女命条件',
+  'missing_transit_coordinate':     '缺少流运坐标',
+  'transit_unavailable':            '流运不可用或未齐',
+})
+
 '''CLI 与目录使用的观察范围名称；具体请求由 Observation 表达。'''
 ScopeName = Literal['natal', 'natal_and_liunian', 'natal_and_transits']
 
+_SCOPE_LABELS: Final[frozendict[ScopeName, str]] = frozendict({
+  'natal':              '原局',
+  'natal_and_liunian':  '原局与流年',
+  'natal_and_transits': '原局与所选流运',
+})
+
 '''显式岁运查询的入口。'''
 TransitEntry = Literal['at_year', 'at_month', 'at_date', 'at_moment']
+
+_TRANSIT_ENTRY_LABELS: Final[frozendict[TransitEntry, str]] = frozendict({
+  'at_year':   '按年',
+  'at_month':  '按月',
+  'at_date':   '按日',
+  'at_moment': '按时刻',
+})
 
 _T = TypeVar('_T')
 
@@ -110,6 +138,17 @@ _OBS_PALACE_CHONG: Final = 'day_pillar_in_chong'
 _OBS_PALACE_XING: Final = 'day_pillar_in_xing'
 _OBS_STAR_VISIBLE: Final = 'target_stem_visible'
 _OBS_STAR_HIDDEN: Final = 'target_stem_hidden'
+
+_OBSERVATION_LABELS: Final[frozendict[str, str]] = frozendict({
+  _OBS_COEXISTENCE:   '正官与七杀是否共现',
+  _OBS_FEMALE:        '是否女命',
+  _OBS_PALACE_CHONG:  '日柱地支是否参与冲',
+  _OBS_PALACE_XING:   '日柱地支是否参与刑',
+  _OBS_STAR_VISIBLE:  '配偶星目标干是否见于明干',
+  _OBS_STAR_HIDDEN:   '配偶星目标干是否见于藏干',
+  **{key: f'日主是否为{stem}' for key, stem in _DAY_MASTER_CRITERIA.values()},
+  **{key: f'是否见{star}' for classes in _CLASS_CRITERIA.values() for key, star in classes.items()},
+})
 
 
 def _observation_keys(criterion_id: str) -> tuple[str, ...]:
@@ -423,6 +462,26 @@ class CriterionResult:
 _NATAL_SEQUENCE_LENGTH: Final[int] = len(Zhu)
 
 
+_TRANSIT_KIND_LABELS: Final[frozendict[TransitKind, str]] = frozendict({
+  TransitKind.XIAOYUN: '小运',
+  TransitKind.DAYUN:   '大运',
+  TransitKind.LIUNIAN: '流年',
+  TransitKind.LIUYUE:  '流月',
+  TransitKind.LIURI:   '流日',
+})
+
+_PRECISION_LABELS: Final[frozendict[BaziPrecision, str]] = frozendict({
+  BaziPrecision.DAY:    '按日',
+  BaziPrecision.HOUR:   '按时辰',
+  BaziPrecision.MINUTE: '按分',
+})
+
+_DAYUN_YEAR_LABELS: Final[frozendict[DayunYearRule, str]] = frozendict({
+  DayunYearRule.JIE_PROJECTED: '按节换算',
+  DayunYearRule.FIXED_DECADE:  '固定十年',
+})
+
+
 @dataclass(frozen=True)
 class ContextResult:
   '''保存观察请求、判别、证据、参考 ID 与命盘输入，不持有知识库。
@@ -443,7 +502,7 @@ class ContextResult:
   def _render_input(self) -> str:
     '''各观察请求共用的出生输入说明，直接读取领域值，不重新排盘。'''
     bazi = self.bazi
-    parts = [f'性别={bazi.gender}', '四柱=' + '、'.join(map(str, bazi.pillars))]
+    parts = [f'性别={bazi.gender.value}', '四柱=' + '、'.join(map(str, bazi.pillars))]
     location = bazi.location_time
     if location is None:
       parts.append(f'出生钟时={bazi.solar_datetime.isoformat()}')
@@ -454,8 +513,33 @@ class ContextResult:
         f'经度={location.longitude}',
         f'真太阳时={location.apparent_time.isoformat()}',
       ))
-    parts.append(f'配置={bazi.config!r}')
+    config = bazi.config
+    school_options = '、'.join(
+      f'{option.name}={value.name}'
+      for option in fields(BaziSchool)
+      if (value := getattr(config.school, option.name)) != option.default
+    )
+    parts.extend((
+      f'出生精度={_PRECISION_LABELS[config.precision]}',
+      f'大运年份={_DAYUN_YEAR_LABELS[config.dayun_year_rule]}',
+      f'流派选项={school_options or "默认"}',
+    ))
     return '；'.join(parts)
+
+  def _render_judgment(self, label: str) -> tuple[str, str, str]:
+    criterion = self.criterion
+    status = _MATCH_STATUS_LABELS[criterion.status]
+    reason = _CRITERION_REASON_LABELS[criterion.reason]
+    scope = '范围完整' if criterion.scope_complete else '范围不完整'
+    observations = '；'.join(
+      f'{_OBSERVATION_LABELS.get(key, key)}：{"是" if value else "否"}'
+      for key, value in criterion.observations.items()
+    )
+    return (
+      f'{label}：{status}；{reason}；{scope}',
+      f'输入：{self._render_input()}',
+      f'已知观察：{observations or "无"}',
+    )
 
   def render(self) -> str:
     '''直接读取结果持有的领域值，展示判别、证据及参考 ID。
@@ -468,28 +552,22 @@ class ContextResult:
     assert isinstance(observation, (NatalObservation, LiunianObservation)) # 正常求值按判据选择观察与证据类型。
     premise = _CRITERIA[criterion.criterion_id].entry_role == 'premise'
     verdict_label = '结构前提' if premise else '事实判别'
-    scope = f'范围：全部明藏干；{observation.scope}'
+    scope = f'范围：全部明藏干；{_SCOPE_LABELS[observation.scope]}'
     if isinstance(observation, LiunianObservation):
       year = observation.ganzhi_year
-      scope += f'；干支年={"未提供" if year is None else year}'
+      scope += f'；干支年={"未提供" if year is None else int.__repr__(year)}'
     lines = [
       f'判据：{criterion.criterion_id}；{criterion.definition}',
       scope,
-      f'{verdict_label}：{criterion.status}；{criterion.reason}；scope_complete={criterion.scope_complete}',
-      f'输入：{self._render_input()}',
-      '已知观察：' + json.dumps(dict(criterion.observations), ensure_ascii=False),
+      *self._render_judgment(verdict_label),
     ]
     for value in self.evidence:
       position = value.position
-      origin = 'transit' if isinstance(position, LiunianPosition) else 'natal'
-      pillar = 'liunian' if isinstance(position, LiunianPosition) else str(position)
-      occurrence = (
-        f'证据：{origin}.{pillar}；{value.ganzhi}；'
-        f'{value.layer}；{value.stem}={value.shishen}'
-      )
       if isinstance(position, LiunianPosition):
-        occurrence += f'；kind={TransitKind.LIUNIAN.value}；干支年={position.ganzhi_year}'
-      lines.append(occurrence)
+        where = f'流年 {int.__repr__(position.ganzhi_year)} {value.ganzhi}'
+      else:
+        where = f'{position}柱 {value.ganzhi}'
+      lines.append(f'证据：{where}；{value.layer}；{value.stem}={value.shishen}')
     lines.extend(self._render_references())
     return _utf8('\n'.join(lines))
 
@@ -501,9 +579,9 @@ class ContextResult:
 
     coordinate_text = '无'
     if coordinate is not None:
-      parts: list[str] = [coordinate.entry]
+      parts: list[str] = [_TRANSIT_ENTRY_LABELS[coordinate.entry]]
       if isinstance(coordinate, (YearCoordinate, MonthCoordinate)):
-        parts.append(f'干支年={coordinate.ganzhi_year}')
+        parts.append(f'干支年={int.__repr__(coordinate.ganzhi_year)}')
       if isinstance(coordinate, MonthCoordinate):
         parts.append(f'干支月={coordinate.ganzhi_month}')
       if isinstance(coordinate, DateCoordinate):
@@ -511,28 +589,29 @@ class ContextResult:
       if isinstance(coordinate, MomentCoordinate):
         parts.append(f'时刻={coordinate.solar_moment.isoformat()}')
       coordinate_text = '；'.join(parts)
-    obtained = () if evidence.transits is None else tuple(kind for kind in evidence.transits)
-    requested_text = ','.join(kind.value for kind in requested)
-    obtained_text = ','.join(kind.value for kind in obtained)
-    missing_text = ','.join(kind.value for kind in requested if kind not in obtained)
+    obtained = () if evidence.transits is None else tuple(evidence.transits)
+    requested_text = '、'.join(_TRANSIT_KIND_LABELS[kind] for kind in requested) or '无'
+    obtained_text = '、'.join(_TRANSIT_KIND_LABELS[kind] for kind in obtained) or '无'
+    missing_text = '、'.join(_TRANSIT_KIND_LABELS[kind] for kind in requested if kind not in obtained) or '无'
 
     lines = [
       f'判据：{self.criterion.criterion_id}；{self.criterion.definition}',
       (
-        f'范围：{observation.scope}；坐标={coordinate_text}；请求种类=[{requested_text}]；'
-        f'取得种类=[{obtained_text}]；未取得种类=[{missing_text}]'
+        f'范围：{_SCOPE_LABELS[observation.scope]}；坐标={coordinate_text}；请求种类={requested_text}；'
+        f'取得种类={obtained_text}；未取得种类={missing_text}'
       ),
-      f'事实判别：{self.criterion.status}；{self.criterion.reason}；scope_complete={self.criterion.scope_complete}',
-      f'输入：{self._render_input()}',
-      '已知观察：' + json.dumps(dict(self.criterion.observations), ensure_ascii=False),
+      *self._render_judgment('事实判别'),
       f'配偶星：目标干={evidence.star_target.tiangan}；地支={"、".join(str(dz) for dz in evidence.star_target.dizhi)}',
     ]
     for value in evidence.appearances:
       position = value.position
-      origin = 'natal' if isinstance(position, Zhu) else 'transit'
-      where = str(position) if isinstance(position, Zhu) else position.value
-      lines.append(f'证据出现：{origin}.{where}；{value.ganzhi}；{value.layer}；{value.stem}')
+      where = f'{position}柱' if isinstance(position, Zhu) else _TRANSIT_KIND_LABELS[position]
+      lines.append(f'证据出现：{where} {value.ganzhi}；{value.layer}；{value.stem}')
 
+    positions = dict(enumerate((
+      *(f'{position}柱' for position in Zhu),
+      *(_TRANSIT_KIND_LABELS[kind] for kind in obtained),
+    )))
     for scope_name, in_scope in (
       ('原局内部', lambda indexes: all(index < _NATAL_SEQUENCE_LENGTH for index in indexes)),
       ('原局×岁运', lambda indexes: any(index >= _NATAL_SEQUENCE_LENGTH for index in indexes)
@@ -540,7 +619,7 @@ class ContextResult:
       ('岁运内部', lambda indexes: all(index >= _NATAL_SEQUENCE_LENGTH for index in indexes)),
     ):
       chunks: list[str] = []
-      # 每项标宫／星／明干类别；同一组合属多类时分别列出，不合并、不改变关系与序号。
+      # 同一组合涉及宫、星或明干的不同类别时，分别列出。
       for category, discovery in (
         ('宫', evidence.house_relations),
         ('星', evidence.star_relations),
@@ -552,7 +631,7 @@ class ContextResult:
             if not in_scope(indexes):
               continue
             chunks.append(f'{category}·{relation}：' + '、'.join(
-              f'{occurrence.index}:{occurrence.ganzhi}'
+              f'{positions.get(occurrence.index, "未知位置")} {occurrence.ganzhi}'
               for occurrence in sorted(combo, key=lambda occurrence: occurrence.index)
             ))
       lines.append(f'证据：{scope_name}；' + ('；'.join(chunks) if chunks else '无'))

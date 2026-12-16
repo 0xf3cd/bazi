@@ -18,6 +18,25 @@ from ._validation import _text, _choice, _tuple, _mapping, _json_loads
 '''来源记录的核验状态；未填写不表示已核实，也不认证命盘前提或现实事件。'''
 SourceState = Literal['witnessed', 'editorial', 'unverified', 'repository_attributed']
 
+_SOURCE_STATE_LABELS: Final[frozendict[str, str]] = frozendict({
+  'witnessed':              '原文出处已核',
+  'editorial':              '原创说明',
+  'unverified':            '来源未核实',
+  'repository_attributed': '仓内实现归属',
+})
+
+_SOURCE_FIELD_LABELS: Final[frozendict[str, str]] = frozendict({
+  'work':        '作品',
+  'attribution': '来源署名',
+  'edition':      '版本',
+  'locator':      '定位',
+  'url':          '链接',
+  'state':        '来源状态',
+  'excerpt':      '引文／记录',
+  'supports':     '支持范围',
+  'limitations':  '来源说明',
+})
+
 _T = TypeVar('_T')
 _SCHEMA_VERSION: Final = 4
 _OBJECT_KINDS: Final = ('tiangan', 'shishen', 'wuxing', 'shensha', 'concept')
@@ -390,16 +409,14 @@ class KnowledgeBase:
       source = self.sources[source_id]
       lines.append(f'来源：{source.work}（{source.source_id}）')
       if source.state is not None:
-        lines.append(f'来源状态：{source.state}')
+        state = str.__str__(source.state)
+        lines.append(f'{_SOURCE_FIELD_LABELS["state"]}：{_SOURCE_STATE_LABELS.get(state, state)}')
       if source.limitations:
-        lines.append(f'来源说明：{source.limitations}')
+        lines.append(f'{_SOURCE_FIELD_LABELS["limitations"]}：{source.limitations}')
       if show_sources:
-        for label, value in (
-          ('来源署名', source.attribution), ('版本', source.edition), ('定位', source.locator),
-          ('链接', source.url), ('引文／记录', source.excerpt), ('支持范围', source.supports),
-        ):
-          if value:
-            lines.append(f'{label}：{value}')
+        for name in ('attribution', 'edition', 'locator', 'url', 'excerpt', 'supports'):
+          if value := getattr(source, name):
+            lines.append(f'{_SOURCE_FIELD_LABELS[name]}：{value}')
     return '\n'.join(lines)
 
   def render_subject(

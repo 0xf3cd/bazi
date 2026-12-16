@@ -15,7 +15,10 @@ from sphinx.util.docutils import SphinxDirective
 
 from api_contract import DECLARED_MEMBERS
 from bazi.context_matching import CriterionInfo, criteria
-from bazi.knowledge import KnowledgeBase, KnowledgeEntry, KnowledgeObject, KnowledgeSource
+from bazi.knowledge import (
+  KnowledgeBase, KnowledgeEntry, KnowledgeObject, KnowledgeSource,
+  _SOURCE_FIELD_LABELS, _SOURCE_STATE_LABELS,
+)
 
 
 '''目录 kind 到相关条目查询维度的关系；criteria 与 entries 是显式特例。'''
@@ -28,11 +31,7 @@ KIND_DIMENSIONS: Final[dict[str, str]] = {
 '''正文先呈现的字段；其余契约字段仍完整列在登记信息中。'''
 READING_FIELDS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
   'objects': (('name', '名称'), ('kind', '类别')),
-  'sources': (
-    ('work', '作品'), ('attribution', '署名'), ('edition', '版本'), ('locator', '位置'),
-    ('url', '原文'), ('state', '来源状态'),
-    ('excerpt', '摘录'), ('supports', '支持范围'), ('limitations', '来源说明'),
-  ),
+  'sources': tuple((name, label) for name, label in _SOURCE_FIELD_LABELS.items() if name != 'state'),
   'entries': (
     ('text', '条文'), ('premise', '前提'), ('viewpoint', '读法'),
     ('attribution', '署名'), ('limits', '限度'),
@@ -187,6 +186,8 @@ class KnowledgeCatalog(SphinxDirective):
         and not (isinstance(field_values[name], Mapping) and not field_values[name])
       }
       section += self.fields([(name, field_values[name]) for name in primary], primary)
+      if isinstance(value, KnowledgeSource) and value.state is not None:
+        section += nodes.paragraph(text=f'{_SOURCE_FIELD_LABELS["state"]}：{_SOURCE_STATE_LABELS[value.state]}')
       if kind == 'entries':
         section.extend(self.references(kb, value))
       if kind == 'criteria':

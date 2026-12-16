@@ -23,24 +23,25 @@ def test_incomplete_scope_beats_partial_natal(day: int, year: int | None, reason
   assert all(isinstance(o.position, Zhu) for o in occurrences(result))
   assert result.criterion.observations['observed_coexistence'] is (day == 3)
   assert result.reference_ids == LEGAL
-  assert result.render().count('结构前提：UNKNOWN') == 1
+  assert result.render().count('结构前提：无法判断') == 1
 
 
 def test_render_distinguishes_unused_missing_year() -> None:
   for observation, scope_line in (
-    (NatalObservation(), '范围：全部明藏干；natal'),
-    (LiunianObservation(), '范围：全部明藏干；natal_and_liunian；干支年=未提供'),
-    (LiunianObservation(2024), '范围：全部明藏干；natal_and_liunian；干支年=2024'),
+    (NatalObservation(), '范围：全部明藏干；原局'),
+    (LiunianObservation(), '范围：全部明藏干；原局与流年；干支年=未提供'),
+    (LiunianObservation(2024), '范围：全部明藏干；原局与流年；干支年=2024'),
+    (LiunianObservation(True), '范围：全部明藏干；原局与流年；干支年=1'),
   ):
     result = match(observation=observation)
     rendered = result.render()
     assert rendered.splitlines()[1] == scope_line
-    natal_lines = tuple(line for line in rendered.splitlines() if line.startswith('证据：natal.'))
-    assert natal_lines and all('kind=' not in line and '干支年=' not in line for line in natal_lines)
+    natal_lines = tuple(line for line in rendered.splitlines() if line.startswith(('证据：年柱 ', '证据：月柱 ', '证据：日柱 ', '证据：时柱 ')))
+    assert natal_lines and all('干支年=' not in line for line in natal_lines)
     if isinstance(observation, LiunianObservation) and observation.ganzhi_year is None:
-      assert 'UNKNOWN；missing_transit_coordinate；scope_complete=False' in rendered
+      assert '无法判断；缺少流运坐标；范围不完整' in rendered
     if isinstance(observation, LiunianObservation) and observation.ganzhi_year == 2024:
-      assert '；kind=liunian；干支年=2024' in rendered
+      assert any(line.startswith('证据：流年 2024 甲辰；') for line in rendered.splitlines())
     assert result.render() == rendered
 
 
@@ -66,7 +67,7 @@ def test_incomplete_scope_reason_precedence(criterion_id: str, gender: str, year
   assert result.criterion.status == 'UNKNOWN'
   assert result.criterion.reason == reason and result.criterion.scope_complete is False
   assert result.reference_ids == RELATIONSHIP
-  assert result.render().count('结构前提：UNKNOWN') == 1
+  assert result.render().count('结构前提：无法判断') == 1
   assert all(isinstance(o.position, Zhu) for o in occurrences(result))
 
 

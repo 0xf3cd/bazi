@@ -208,19 +208,21 @@ def _chart_knowledge(
       _check_knowledge_text(text, 'object_id')
       lines.append(text)
       continue
-    for entry in entries:
-      if entry.claim_id not in seen:
-        seen.add(entry.claim_id)
-        lines.extend((_knowledge_text(knowledge, entry, show_sources=show_sources), ''))
+    new_entries = tuple(entry for entry in entries if entry.claim_id not in seen)
+    for entry in new_entries:
+      seen.add(entry.claim_id)
+      lines.extend((_knowledge_text(knowledge, entry, show_sources=show_sources), ''))
     if not entries:
       lines.append('无相关条目。')
+    elif not new_entries:
+      lines.append('相关条目已在前面的分组列出。')
   return '\n'.join(lines)
 
 
 def _reject_source_overwrite(target: Path, knowledge_source: Path | None) -> None:
   for source in (DEFAULT_SOURCE_PATH, knowledge_source):
     if source is not None and source.resolve() == target.resolve():
-      raise argparse.ArgumentError(None, 'Export must not overwrite the editing source')
+      raise argparse.ArgumentError(None, '--output 不能覆盖知识编辑源文件')
 
 
 def _knowledge_main(args: argparse.Namespace, *, query: bool) -> int:
@@ -243,7 +245,7 @@ def _knowledge_main(args: argparse.Namespace, *, query: bool) -> int:
       print(text)
       print()
     if not texts:
-      print('无匹配条目。')
+      print('无匹配条目。可缩短搜索词，或减少筛选条件后重试。')
   return 0
 
 
@@ -373,6 +375,8 @@ def _matching_main(args: argparse.Namespace) -> int:
     knowledge = _load_knowledge(args.knowledge_source) if args.knowledge else None
   text = result.render()
   if knowledge is not None:
+    if not result.reference_ids and info.claim_ids:
+      text += '\n本次输入不符合参考条目的性别条件；仍可用 bazi knowledge 查阅。'
     for claim_id in result.reference_ids:
       entry = knowledge.entries.get(claim_id)
       text += '\n\n' + (

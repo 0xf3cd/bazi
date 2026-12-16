@@ -12,7 +12,7 @@ from bazi.bazi import Bazi
 from bazi.bazi_chart import BaziChart
 from bazi.chart_text import basic_text
 from bazi.defines import Shishen, Tiangan
-from bazi.knowledge import KnowledgeBase, KnowledgeObject
+from bazi.knowledge import KnowledgeBase, KnowledgeEntry, KnowledgeObject
 
 from cli_runner import run_cli, MATCH_BIRTH
 
@@ -63,6 +63,15 @@ def test_missing_objects_and_empty_entries() -> None:
   assert '无法查阅：Unknown object: 庚' in cli._chart_knowledge(chart, KnowledgeBase((), (), ()))
   kb = KnowledgeBase.load()
   assert '无相关条目' in cli._chart_knowledge(chart, KnowledgeBase(tuple(kb.objects.values()), (), ()))
+
+
+def test_group_with_only_duplicates_explains_why() -> None:
+  chart = BaziChart(Bazi.create('2000-01-03 12:00', 'female'))
+  kb = KnowledgeBase.load()
+  entry = KnowledgeEntry('shared', ('tiangan.geng', 'shishen.bijian'), '庚与比肩的资料。')
+  text = cli._chart_knowledge(chart, KnowledgeBase(tuple(kb.objects.values()), (), (entry,)))
+  assert text.count('条目：shared') == 1
+  assert '【十神：比肩】\n相关条目已在前面的分组列出。' in text
 
 
 def test_ambiguous_object_keeps_other_groups() -> None:

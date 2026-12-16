@@ -68,5 +68,5 @@ def test_custom_source_keeps_criterion_verdict(tmp_path: Path, mutation: str) ->
   baseline = run_cli(tmp_path, *MATCH_ARGS)
   result = run_cli(tmp_path, *MATCH_ARGS, '--knowledge', '--knowledge-source', str(source))
   assert result.returncode == 0 and result.stdout.startswith(baseline.stdout.rstrip('\n'))
-  assert '结构前提：SATISFIED；premise_satisfied' in result.stdout
+  assert '结构前提：满足；判据条件满足；范围完整' in result.stdout
   assert ('不同前提' if mutation == 'premise' else identifier + '：知识库未收录') in result.stdout

@@ -51,7 +51,10 @@ def test_literal_search_matches_library(tmp_path: Path, keyword: str) -> None:
   expected = library.search(keyword)
   result = run_cli(tmp_path, 'knowledge', '--search', keyword)
   assert result.returncode == 0 and result.stderr == ''
-  assert result.stdout == (''.join(library.render(entry) + '\n\n' for entry in expected) if expected else '无匹配条目。\n')
+  assert result.stdout == (
+    ''.join(library.render(entry) + '\n\n' for entry in expected)
+    if expected else '无匹配条目。可缩短搜索词，或减少筛选条件后重试。\n'
+  )
 
 
 @pytest.mark.parametrize('tokens,error', [

@@ -71,6 +71,7 @@ bazi knowledge 丁 --show-sources
 ```
 
 知识查询不写文件。
+如果没有匹配条目，可以缩短搜索词，或减少筛选条件后重试。
 
 校验随包知识源：
 
@@ -93,7 +94,7 @@ bazi match editorial.guansha_coexistence.v1
 bazi match editorial.guansha_coexistence.v1 --birth-time "2000-01-01 12:00" --gender female --observation-scope natal
 ```
 
-`--observation-scope` 须显式选择；输出中的 `natal` 表示只观察原局。
+`--observation-scope` 须显式选择；传入 `natal` 时，输出的范围为「原局」。
 增加单流年时使用 `natal_and_liunian` 与干支年标签：
 
 ```sh
@@ -107,17 +108,18 @@ bazi match editorial.guansha_coexistence.v1 --birth-time "2000-01-01 12:00" --ge
 bazi match editorial.spouse_palace_xingchong.v1 --birth-time "2000-01-01 12:00" --gender female --precision hour --observation-scope natal_and_transits --transit-entry at_moment --solar-moment "2024-04-10T12:00:00" --transit-kinds dayun,liunian
 ```
 
-`at_moment` 需要 `hour` 或 `minute` 命盘精度，默认 `day` 盘会得到 `UNKNOWN`。
+`at_moment` 需要 `hour` 或 `minute` 命盘精度，默认 `day` 盘会显示「无法判断」。
 这里的 `--precision hour` 设置整张命盘的精度，含义见 {doc}`configuration`。
 若要改查干支年 2024 的午月，将上例的 `--transit-entry at_moment` 改为 `--transit-entry at_month`，
 把 `--solar-moment "2024-04-10T12:00:00"` 替换为 `--ganzhi-year 2024 --ganzhi-month 午`，其余参数保留。
 Python 请求与结果读取见 {doc}`integration`。
 
-`SATISFIED` 表示所选判据的结构事实满足；`NOT_SATISFIED` 表示不满足；`UNKNOWN` 表示所需观察不完整。
-部分证据存在时仍可能为 `UNKNOWN`。完整前提与局部条件由判据的 `entry_role` 区分，
-输出中的原因码 `premise_satisfied` 只表示当前判据的事实成立，局部条件判据也使用它。
-状态不认证条文本身为真，也不预测现实事件。默认只显示判别、证据与参考 ID；
-`--knowledge` 才读取并追加参考正文，不改变判据状态。自定义库缺项时显示该 ID 及“知识库未收录”。
+输出用「满足」「不满足」「无法判断」表示判别状态。「无法判断」表示所需观察不完整，已取得的证据仍会显示。
+「判据条件满足」只说明当前判据检查的条件成立；判据可能检查完整前提，也可能只检查其中一项事实，
+两者由判据的 `entry_role` 区分。判别结果不预测现实事件。
+
+默认显示判别、证据与参考 ID；`--knowledge` 追加参考正文。自定义库未收录参考条目时会显示该 ID。
+输入不符合参考条目的性别条件时，可用 `bazi knowledge` 单独查阅。
 
 ## 随机演示与帮助
 

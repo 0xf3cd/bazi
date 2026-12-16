@@ -38,7 +38,7 @@ def test_validation_and_empty_query(tmp_path: Path) -> None:
   result = run_cli(tmp_path, 'knowledge', '--validate-knowledge')
   assert result.returncode == 0 and result.stdout == '校验通过：347 条目，58 对象，41 来源。\n'
   empty = run_cli(tmp_path, 'knowledge', 'wuxing.tu')
-  assert empty.returncode == 0 and empty.stdout == '无匹配条目。\n'
+  assert empty.returncode == 0 and empty.stdout == '无匹配条目。可缩短搜索词，或减少筛选条件后重试。\n'
   assert list(tmp_path.iterdir()) == []
 
 
@@ -105,7 +105,10 @@ def test_missing_bundled_source_is_explicit(tmp_path: Path) -> None:
 def test_cli_can_query_every_registered_source(tmp_path: Path, source_id: str) -> None:
   result = run_cli(tmp_path, 'knowledge', '--source', source_id)
   selected = KNOWLEDGE_BASE.query(source_id=source_id)
-  expected = ''.join(KNOWLEDGE_BASE.render(entry) + '\n\n' for entry in selected) if selected else '无匹配条目。\n'
+  expected = (
+    ''.join(KNOWLEDGE_BASE.render(entry) + '\n\n' for entry in selected)
+    if selected else '无匹配条目。可缩短搜索词，或减少筛选条件后重试。\n'
+  )
   assert result.returncode == 0 and result.stdout == expected
 
 
@@ -128,7 +131,7 @@ def test_chart_output_protects_editing_source(
   args = [] if bundled else ['--knowledge', '--knowledge-source', str(source)]
   with pytest.raises(SystemExit) as caught:
     cli.main(['chart', '--output', str(target), *args])
-  assert caught.value.code == 2 and 'must not overwrite' in capsys.readouterr().err
+  assert caught.value.code == 2 and '--output 不能覆盖知识编辑源文件' in capsys.readouterr().err
   assert source.read_bytes() == before
 
 
