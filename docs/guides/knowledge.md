@@ -306,8 +306,8 @@ finally:
 JSON fields differ: missing=['text']; unexpected=[] (entries['my.note'])
 ```
 
-字段值写错时，消息开头标出字段，末尾括号里给出注册表和记录 ID，
-例如 `premise: Expected non-empty text (entries['my.note'])`。
+字段值写错时，消息会标出字段，末尾括号里给出注册表和记录 ID，
+例如 `Expected non-empty text; field: premise (entries['my.note'])`。
 没有有效 ID 时用数组位置定位，从 1 起算；例如 `entries[2]` 指第二条记录。
 顶层字段错误标为“knowledge JSON root”。非法固定值会列出合法值。
 库调用遇到类型错误抛 `TypeError`，值或引用错误抛 `ValueError`。

@@ -30,7 +30,7 @@ def _field(name: str, choices: tuple[str, ...] = ()) -> Iterator[None]:
   try:
     yield
   except (TypeError, ValueError) as error:
-    message = f'{name}: {error}'
+    message = f'{error}; field: {name}'
     if choices:
       message += f'; expected one of: {", ".join(choices)}'
     raise type(error)(message) from error
@@ -114,17 +114,17 @@ class KnowledgeEntry:
       with _field(name):
         _tuple(getattr(self, name), str)
     if not self.objects:
-      raise ValueError('objects: Entries require discussion objects')
+      raise ValueError('Entries require discussion objects; field: objects')
     for name in ('objects', 'topics', 'sources'):
       values = getattr(self, name)
       repeated = sorted(str.__str__(value) for value, count in Counter(values).items() if count > 1)
       if repeated:
-        raise ValueError(f'{name}: Duplicate reference: {repeated}')
+        raise ValueError(f'Duplicate reference: {repeated}; field: {name}')
 
 
 def _array(value: object, name: str) -> list[Any]:
   if not isinstance(value, list):
-    raise TypeError(f'{name}: Expected JSON array, got {type(value)}')
+    raise TypeError(f'Expected JSON array, got {type(value)}; field: {name}')
   return value
 
 

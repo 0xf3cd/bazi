@@ -336,8 +336,8 @@ def test_invalid_ids_locate_the_array_position(
   error_type = ValueError if isinstance(identifier, str) else TypeError
   with pytest.raises(error_type) as caught:
     _load(data, tmp_path)
-  assert str(caught.value).startswith(f'{key}: Expected ')
-  assert str(caught.value).endswith(f'({registry}[1])')
+  assert str(caught.value).startswith('Expected ')
+  assert str(caught.value).endswith(f'; field: {key} ({registry}[1])')
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
@@ -370,10 +370,9 @@ def test_fixed_values_name_fields_and_choices(
   with pytest.raises(error_type) as loaded:
     _load(data, tmp_path)
   message = str(direct.value)
-  assert message.startswith(f'{field}: ')
-  assert message.endswith('expected one of: ' + ', '.join(choices))
+  assert message.endswith(f'; field: {field}; expected one of: ' + ', '.join(choices))
   if error_type is TypeError:
-    assert message.startswith(f'{field}: Expected str, got ')
+    assert message.startswith('Expected str, got ')
   identifier = data[registry][0]['object_id' if registry == 'objects' else 'source_id']
   assert str(loaded.value) == f'{message} ({registry}[{identifier!r}])'
 
@@ -402,7 +401,7 @@ def test_optional_text_rejects_only_whitespace(tmp_path: Path, registry: str, fi
     replace(record, **replacement)
   with pytest.raises(ValueError) as loaded_error:
     _load(data, tmp_path)
-  message = f'{field}: Expected non-empty text'
+  message = f'Expected non-empty text; field: {field}'
   assert str(direct.value) == message
   assert str(loaded_error.value) == f'{message} ({registry}[{identifier!r}])'
 
@@ -425,11 +424,11 @@ def test_array_errors_locate_fields(tmp_path: Path) -> None:
   data['entries'][0]['objects'] = 'stem.ding'
   with pytest.raises(TypeError) as caught:
     _load(data, tmp_path)
-  assert str(caught.value) == "objects: Expected JSON array, got <class 'str'> (entries['entry'])"
+  assert str(caught.value) == "Expected JSON array, got <class 'str'>; field: objects (entries['entry'])"
   data['entries'] = {}
   with pytest.raises(TypeError) as caught:
     _load(data, tmp_path)
-  assert str(caught.value) == "knowledge JSON root.entries: Expected JSON array, got <class 'dict'>"
+  assert str(caught.value) == "Expected JSON array, got <class 'dict'>; field: knowledge JSON root.entries"
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
@@ -473,7 +472,7 @@ def test_container_errors_locate_fields(
     replace(record, **replacements)
   with pytest.raises(ValueError) as loaded:
     _load(data, tmp_path)
-  message = f'{field}: {reason}'
+  message = f'{reason}; field: {field}'
   assert str(direct.value) == message
   assert str(loaded.value) == f"{message} (entries['entry'])"
 
@@ -515,7 +514,7 @@ def test_id_validation_does_not_call_repr(record_type: type[Any], args: tuple[An
   for value in (10**5000, Unprintable(), nested):
     with pytest.raises(TypeError) as caught:
       record_type(value, *args)
-    assert str(caught.value) == f'{id_field}: Expected str, got {type(value)}'
+    assert str(caught.value) == f'Expected str, got {type(value)}; field: {id_field}'
   record = record_type(UnprintableText('identifier'), *args)
   assert getattr(record, id_field) == 'identifier'
 
@@ -530,4 +529,4 @@ def test_duplicate_text_does_not_call_repr(field: str) -> None:
   replacements: dict[str, Any] = {field: (value, value)}
   with pytest.raises(ValueError) as caught:
     replace(KnowledgeEntry('entry', ('object',), '正文'), **replacements)
-  assert str(caught.value) == f"{field}: Duplicate reference: ['reference']"
+  assert str(caught.value) == f"Duplicate reference: ['reference']; field: {field}"
