@@ -369,6 +369,7 @@ Python 3.13+ 的 `copy.replace` 同样守住值域，普通运行与 `-O` 一致
 来源 `state` 只接受声明的固定值或 `null`，不接受空串。
 对象 ID 不能与另一个对象的名称相同，冲突时抛 `ValueError`；同一对象的 ID 与名称可以相同。
 类型错误抛 `TypeError`，值或引用错误抛 `ValueError`；JSON 解析、文件读取和文本编码错误沿用标准库异常。
+字段校验错误会标出字段。加载 JSON 时还会标出记录 ID；没有有效 ID 时给从 1 起算的序号。
 条目按稳定 ID 关联，编辑源版本不是条文真伪的认证。
 
 `render(entry, *, show_sources=False)` 默认显示 ID、正文、必要前提、读法、署名、限度与简短出处；

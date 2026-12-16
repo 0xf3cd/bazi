@@ -336,8 +336,8 @@ def test_invalid_ids_locate_the_array_position(
   error_type = ValueError if isinstance(identifier, str) else TypeError
   with pytest.raises(error_type) as caught:
     _load(data, tmp_path)
-  assert str(caught.value).startswith('Expected ')
-  assert str(caught.value).endswith(f'({registry}[1].{key})')
+  assert str(caught.value).startswith(f'{key}: Expected ')
+  assert str(caught.value).endswith(f'({registry}[1])')
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
@@ -365,18 +365,17 @@ def test_fixed_values_name_fields_and_choices(
   record = next(iter(original.objects.values())) if registry == 'objects' else next(iter(original.sources.values()))
   data[registry][0][field] = value
   error_type = TypeError if isinstance(value, int) else ValueError
-  for call in (
-    lambda: replace(record, **{field: value}),
-    lambda: _load(data, tmp_path),
-  ):
-    with pytest.raises(error_type) as caught:
-      call()
-    message = str(caught.value)
-    identifier = data[registry][0]['object_id' if registry == 'objects' else 'source_id']
-    assert f'{registry}[{identifier!r}].{field}' in message
-    assert message.endswith('expected one of: ' + ', '.join(choices))
-    if error_type is TypeError:
-      assert message.startswith('Expected str, got ')
+  with pytest.raises(error_type) as direct:
+    replace(record, **{field: value})
+  with pytest.raises(error_type) as loaded:
+    _load(data, tmp_path)
+  message = str(direct.value)
+  assert message.startswith(f'{field}: ')
+  assert message.endswith('expected one of: ' + ', '.join(choices))
+  if error_type is TypeError:
+    assert message.startswith(f'{field}: Expected str, got ')
+  identifier = data[registry][0]['object_id' if registry == 'objects' else 'source_id']
+  assert str(loaded.value) == f'{message} ({registry}[{identifier!r}])'
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeSource KnowledgeEntry KnowledgeBase.load')
@@ -399,13 +398,13 @@ def test_optional_text_rejects_only_whitespace(tmp_path: Path, registry: str, fi
     assert getattr(replace(record, **replacement), field) == value
   data[registry][0][field] = blank
   replacement = {field: blank}
-  for call in (
-    lambda: replace(record, **replacement),
-    lambda: _load(data, tmp_path),
-  ):
-    with pytest.raises(ValueError) as caught:
-      call()
-    assert str(caught.value) == f'Expected non-empty text ({registry}[{identifier!r}].{field})'
+  with pytest.raises(ValueError) as direct:
+    replace(record, **replacement)
+  with pytest.raises(ValueError) as loaded_error:
+    _load(data, tmp_path)
+  message = f'{field}: Expected non-empty text'
+  assert str(direct.value) == message
+  assert str(loaded_error.value) == f'{message} ({registry}[{identifier!r}])'
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
@@ -426,11 +425,11 @@ def test_array_errors_locate_fields(tmp_path: Path) -> None:
   data['entries'][0]['objects'] = 'stem.ding'
   with pytest.raises(TypeError) as caught:
     _load(data, tmp_path)
-  assert str(caught.value) == "Expected JSON array, got <class 'str'> (entries['entry'].objects)"
+  assert str(caught.value) == "objects: Expected JSON array, got <class 'str'> (entries['entry'])"
   data['entries'] = {}
   with pytest.raises(TypeError) as caught:
     _load(data, tmp_path)
-  assert str(caught.value) == "Expected JSON array, got <class 'dict'> (knowledge JSON root.entries)"
+  assert str(caught.value) == "knowledge JSON root.entries: Expected JSON array, got <class 'dict'>"
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase.load')
@@ -470,13 +469,13 @@ def test_container_errors_locate_fields(
   record = _load(data, tmp_path).entry('entry')
   data['entries'][0][field] = values
   replacements: dict[str, Any] = {field: tuple(values)}
-  for call in (
-    lambda: replace(record, **replacements),
-    lambda: _load(data, tmp_path),
-  ):
-    with pytest.raises(ValueError) as caught:
-      call()
-    assert str(caught.value) == f"{reason} (entries['entry'].{field})"
+  with pytest.raises(ValueError) as direct:
+    replace(record, **replacements)
+  with pytest.raises(ValueError) as loaded:
+    _load(data, tmp_path)
+  message = f'{field}: {reason}'
+  assert str(direct.value) == message
+  assert str(loaded.value) == f"{message} (entries['entry'])"
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase KnowledgeBase.load')
@@ -494,7 +493,7 @@ def test_duplicate_ids_locate_the_registry(tmp_path: Path, registry: str) -> Non
   for call in (lambda: KnowledgeBase(*records), lambda: _load(data, tmp_path)):
     with pytest.raises(ValueError) as caught:
       call()
-    assert str(caught.value) == f'Duplicate identifier: {identifier} (KnowledgeBase.{registry})'
+    assert str(caught.value) == f'{registry}: Duplicate identifier: {identifier}'
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeObject KnowledgeSource KnowledgeEntry')
@@ -512,11 +511,13 @@ def test_id_validation_does_not_call_repr(record_type: type[Any], args: tuple[An
   nested: list[object] = []
   for _ in range(2000):
     nested = [nested]
+  id_field = fields(record_type)[0].name
   for value in (10**5000, Unprintable(), nested):
-    with pytest.raises(TypeError, match='^Expected str, got '):
+    with pytest.raises(TypeError) as caught:
       record_type(value, *args)
+    assert str(caught.value) == f'{id_field}: Expected str, got {type(value)}'
   record = record_type(UnprintableText('identifier'), *args)
-  assert getattr(record, fields(record_type)[0].name) == 'identifier'
+  assert getattr(record, id_field) == 'identifier'
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeEntry')
@@ -529,4 +530,4 @@ def test_duplicate_text_does_not_call_repr(field: str) -> None:
   replacements: dict[str, Any] = {field: (value, value)}
   with pytest.raises(ValueError) as caught:
     replace(KnowledgeEntry('entry', ('object',), '正文'), **replacements)
-  assert str(caught.value) == f"Duplicate reference: ['reference'] (entries['entry'].{field})"
+  assert str(caught.value) == f"{field}: Duplicate reference: ['reference']"
