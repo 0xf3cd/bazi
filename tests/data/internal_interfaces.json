@@ -28,6 +28,7 @@
     "bazi/calendar/solar_time.py|.celestial_data.loader|_utc_instant": "历法加载与太阳时共用规范UTC瞬间转换，位于低层loader；无出生模块反向依赖。",
     "bazi/context_matching.py|._validation|_choice": "前提判别与判据目录共用成员取值检查，不依赖知识库领域规则。",
     "bazi/context_matching.py|._validation|_utf8": "前提文字渲染复用 UTF-8 输出检查，不改变普通查询参数规则。",
+    "bazi/cli.py|._validation|_utf8": "CLI 在输出所选知识和打开导出文件前检查 UTF-8，不改变库的加载与渲染行为。",
     "bazi/knowledge.py|._validation|_text": "知识对象共用非空文字检查，领域限制留在knowledge。",
     "bazi/knowledge.py|._validation|_choice": "通用成员值检查归包内validation，不公开新运行时接口。",
     "bazi/knowledge.py|._validation|_tuple": "知识对象使用通用元组形状检查。",

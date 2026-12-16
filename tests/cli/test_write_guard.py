@@ -77,7 +77,7 @@ def test_print_errors_propagate(monkeypatch: pytest.MonkeyPatch) -> None:
   assert caught.value is error
 
 
-@pytest.mark.parametrize('error_type', [TypeError, ValueError, RuntimeError])
+@pytest.mark.parametrize('error_type', [TypeError, ValueError, RuntimeError, RecursionError])
 def test_internal_render_errors_propagate(monkeypatch: pytest.MonkeyPatch, error_type: type[Exception]) -> None:
   error = error_type('Internal rendering failure')
   def fail(*args: object, **kwargs: object) -> str:
