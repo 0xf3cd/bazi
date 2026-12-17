@@ -61,7 +61,28 @@ def test_names_enums_and_ambiguity(tmp_path: Path) -> None:
     assert bundled.query(subject) == bundled.query(str(subject))
   assert bundled.query(Tiangan.JIA) == bundled.query(Tiangan.甲)
   assert bundled.query(Wuxing.WOOD) == bundled.query('wuxing.mu')
-  assert bundled.query('文昌', viewpoint='XIN_XU') == (bundled.entry('shensha.wenchang.xin_xu'),)
+
+
+@pytest.mark.parametrize('subject,viewpoint,claim_id', [
+  ('文昌', 'wenchang_def=XIN_XU', 'shensha.wenchang.xin_xu'),
+  ('文昌', 'wenchang_def=XIN_ZI', 'shensha.wenchang.lookup'),
+  ('天乙贵人', 'tianyi_def=GENG_WITH_XIN', 'shensha.tianyi.geng_with_xin'),
+  ('国印贵人', 'guoyin_def=MODERN', 'shensha.guoyin.modern'),
+  ('国印贵人', 'guoyin_def=WUXING_JINGJI', 'shensha.guoyin.wuxing_jingji'),
+  ('胎元', '三百日', 'concept.taiyuan.three_hundred_days'),
+  ('命宫', '其他月界', 'concept.minggong.month_boundary_candidates'),
+])
+def test_bundled_viewpoints_name_the_reading(subject: str, viewpoint: str, claim_id: str) -> None:
+  bundled = KnowledgeBase.load()
+  assert bundled.query(subject, viewpoint=viewpoint) == (bundled.entry(claim_id),)
+
+
+def test_legacy_attribution_is_not_a_viewpoint() -> None:
+  bundled = KnowledgeBase.load()
+  entry = bundled.entry('legacy.shishen.SH-001')
+  assert entry.viewpoint == ''
+  assert entry.attribution == '旧语料，出处未核'
+  assert '旧语料（未核）' not in bundled.filter_values('viewpoint')
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase')

@@ -30,7 +30,7 @@ def test_list_values_matches_the_library(tmp_path: Path, flag: str, dimension: s
 @pytest.mark.parametrize('tokens,filters', [
   (('丁',), {'subject': '丁'}),
   (('--object', 'tiangan.ding'), {'subject': 'tiangan.ding'}),
-  (('文昌', '--viewpoint', 'XIN_XU'), {'subject': '文昌', 'viewpoint': 'XIN_XU'}),
+  (('文昌', '--viewpoint', 'wenchang_def=XIN_XU'), {'subject': '文昌', 'viewpoint': 'wenchang_def=XIN_XU'}),
   (('--topic', '定义'), {'topic': '定义'}),
   (('--source', 'repository_guoyin_variants'), {'source_id': 'repository_guoyin_variants'}),
   (('--all',), {}),

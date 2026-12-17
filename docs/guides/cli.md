@@ -57,7 +57,7 @@ bazi knowledge --list-values topic
 查询返回全部相关条目，也可以按文字搜索：
 
 ```sh
-bazi knowledge 文昌 --viewpoint XIN_XU
+bazi knowledge 文昌 --viewpoint wenchang_def=XIN_XU
 bazi knowledge --search "枭印"
 ```
 
