@@ -492,7 +492,7 @@ class ContextResult:
   bazi:           Bazi = field(repr=False)
 
   def _render_input(self) -> str:
-    '''各观察请求共用的出生输入说明，直接读取领域值，不重新排盘。'''
+    '''从命盘读取出生信息，不重新排盘。流派选项均为枚举，只列非默认项的字段名和成员名。'''
     bazi = self.bazi
     parts = [f'性别={bazi.gender.value}', '四柱=' + '、'.join(map(str, bazi.pillars))]
     location = bazi.location_time

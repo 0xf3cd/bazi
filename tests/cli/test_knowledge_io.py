@@ -38,8 +38,19 @@ def test_validation_and_empty_query(tmp_path: Path) -> None:
   result = run_cli(tmp_path, 'knowledge', '--validate-knowledge')
   assert result.returncode == 0 and result.stdout == '校验通过：347 条目，58 对象，41 来源。\n'
   empty = run_cli(tmp_path, 'knowledge', 'wuxing.tu')
-  assert empty.returncode == 0 and empty.stdout == '无匹配条目。可更换查询对象，或减少筛选条件后重试。\n'
+  assert empty.returncode == 0 and empty.stdout == '无匹配条目。可更换或减少筛选条件后重试。\n'
   assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize('args', [('--all',), ('--search', '甲')])
+def test_empty_library_needs_no_query_hint(
+  tmp_path: Path, args: tuple[str, ...], capsys: pytest.CaptureFixture[str],
+) -> None:
+  source = tmp_path / 'empty.json'
+  source.write_text('{"schema_version": 4, "objects": [], "sources": [], "entries": []}', encoding='utf-8')
+  assert cli.main(['knowledge', *args, '--knowledge-source', str(source)]) == 0
+  captured = capsys.readouterr()
+  assert captured.out == '知识库中没有条目。\n' and captured.err == ''
 
 
 def test_edit_validate_reload_cycle(tmp_path: Path) -> None:
@@ -107,7 +118,7 @@ def test_cli_can_query_every_registered_source(tmp_path: Path, source_id: str) -
   selected = KNOWLEDGE_BASE.query(source_id=source_id)
   expected = (
     ''.join(KNOWLEDGE_BASE.render(entry) + '\n\n' for entry in selected)
-    if selected else '无匹配条目。可更换查询对象，或减少筛选条件后重试。\n'
+    if selected else '无匹配条目。可更换或减少筛选条件后重试。\n'
   )
   assert result.returncode == 0 and result.stdout == expected
 

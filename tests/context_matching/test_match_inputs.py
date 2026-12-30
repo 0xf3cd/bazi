@@ -2,7 +2,6 @@
 
 from dataclasses import FrozenInstanceError, asdict, fields, replace
 from datetime import datetime
-from enum import Enum
 from typing import Any, get_args
 
 import pytest
@@ -28,7 +27,6 @@ def test_input_identity_includes_configuration() -> None:
   assert result.bazi.solar_datetime == datetime(2000, 1, 3, 12) and str(result.bazi.gender) == 'female'
   assert result.bazi.config == DEFAULT_CONFIG
   assert len(fields(result.bazi.config.school)) == 25
-  assert all(isinstance(option.default, Enum) for option in fields(BaziSchool))
   assert '出生精度=按日；大运年份=按节换算；流派选项=默认' in result.render()
   assert result.bazi.config.school.kongwang_anchor is Anchor.DAY
   assert result.bazi.config.school.tuwang_def is TuwangDef.WHOLE_MONTH

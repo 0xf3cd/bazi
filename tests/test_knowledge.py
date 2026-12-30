@@ -4,12 +4,15 @@ import json
 import re
 from dataclasses import FrozenInstanceError, asdict, fields, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
 from bazi.defines import Dizhi, Shishen, Tiangan, Wuxing
-from bazi.knowledge import DEFAULT_SOURCE_PATH, KnowledgeBase, KnowledgeEntry, KnowledgeObject, KnowledgeSource
+from bazi.knowledge import (
+  DEFAULT_SOURCE_PATH, KnowledgeBase, KnowledgeEntry, KnowledgeObject, KnowledgeSource,
+  SourceState, _SOURCE_STATE_LABELS,
+)
 
 
 def _data() -> dict[str, Any]:
@@ -156,6 +159,10 @@ def test_mixed_sources_and_render_limits(tmp_path: Path) -> None:
                '引文／记录：原文：甲,丁.', '支持范围：只支持一格', '来源说明：夹注，不能当正文。'):
     assert text in detailed.splitlines()
   assert '原文：甲,丁.' == knowledge.sources['source'].excerpt
+
+
+def test_source_state_labels_are_complete() -> None:
+  assert set(_SOURCE_STATE_LABELS) == set(get_args(SourceState))
 
 
 @pytest.mark.parametrize('state,label', [
