@@ -86,13 +86,13 @@ PDF 第 70 页左右两半叶，「十干体象」
 多个条件取交集，结果保持语料顺序；不传条件返回全部条目。多对象条目在每个对象下都能查到，
 关系方向由正文说明，对象列表不区分主次。
 
-例如分别查阅文昌的辛戌与现代问真读法：
+随包知识中，对应流派配置的读法用 `配置字段=成员名` 查找。例如分别查阅文昌的辛戌与辛子读法：
 
 ```{testcode} shensha-knowledge
 from bazi.knowledge import KnowledgeBase
 
 kb = KnowledgeBase.load()
-for viewpoint in ('XIN_XU', '现代问真'):
+for viewpoint in ('wenchang_def=XIN_XU', 'wenchang_def=XIN_ZI'):
   entry, = kb.query('文昌', viewpoint=viewpoint)
   source = kb.sources[entry.sources[0]]
   print(entry.text)
@@ -101,12 +101,12 @@ for viewpoint in ('XIN_XU', '现代问真'):
 
 ```{testoutput} shensha-knowledge
 《星学大成》〈论文昌〉的夹注明定辛取戌，以戌在辛之方位解释该格。
-XIN_XU 星学大成
+wenchang_def=XIN_XU 星学大成
 问真《神煞大全》以“文昌贵人”为题列出辛取子的十干表，以日干或年干查四地支；对应本库文昌的辛子读法。
-现代问真 问真《神煞大全》
+wenchang_def=XIN_ZI 问真《神煞大全》
 ```
 
-`kb.query('文昌', viewpoint='XIN_XU')` 只取辛戌读法。
+`kb.query('文昌', viewpoint='wenchang_def=XIN_XU')` 只取辛戌读法。
 来源的 `limitations` 说明摘录属于正文、夹注还是原创说明；`supports` 说明它支持表值、锚点或查找位置中的哪一部分。
 天乙、桃花、驿马、华盖、羊刃也有参考对象；规则与条目入口见 {doc}`rule-coverage`。
 
@@ -151,13 +151,13 @@ for entry in kb.search('火', subject='丁', topic='定义'):
 from bazi.knowledge import KnowledgeBase
 
 kb = KnowledgeBase.load()
-for entry in kb.query('胎元', viewpoint='三百日候选待核'):
+for entry in kb.query('胎元', viewpoint='三百日'):
   print(entry.viewpoint)
   print(entry.text)
 ```
 
 ```{testoutput} auxiliary-knowledge
-三百日候选待核
+三百日
 《三命通会》四库本转录有「惟有一法以當生前三百日為十月之氣乃是受胎之正」，同段末又问「然則貴人受胎定在三百日又豈可據乎」。保留三百日说为文献候选，不截句判成唯一正确规则。
 ```
 
@@ -172,7 +172,7 @@ for entry in kb.query('胎元', viewpoint='三百日候选待核'):
 | --- | --- | --- |
 | `topics` | 字符串数组 | 主题，可填多个；查询参数 `topic` 每次筛选其中一个主题。 |
 | `premise` | 字符串 | 前提：阅读这条文字所需的条件。 |
-| `viewpoint` | 字符串 | 读法：区分同一对象的不同解释或取法。 |
+| `viewpoint` | 字符串 | 读法：区分同一对象的不同解释或取法。没有特定读法时可留空。 |
 | `attribution` | 字符串 | 署名：这条文字归于谁；与出处引用分开填写。 |
 | `sources` | 字符串数组 | 来源 ID，按此顺序读取并显示对应的来源记录。 |
 | `limits` | 字符串数组 | 限度：这条文字的适用限制或尚未明确的条件，逐项显示。 |
@@ -214,7 +214,6 @@ print(kb.render(kb.entry('legacy.shishen.SH-001'), show_sources=False))
 条目：legacy.shishen.SH-001
 代表同辈、竞争、合作。
 主题：取象
-读法：旧语料（未核）
 署名：旧语料，出处未核
 ```
 

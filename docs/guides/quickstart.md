@@ -64,7 +64,7 @@ print(basic_text(chart).strip())
 ```
 
 ```{testoutput} quickstart-text
-日元壬水，female，生于 1990-05-17
+日元壬水，女，生于 1990-05-17
 
 出生时刻：1990-05-17T10:30:00
 

@@ -86,19 +86,20 @@ def main() -> None:
     check(chart_file.read_bytes() == chart_bytes, 'Knowledge query overwrote chart')
     criterion = 'editorial.guansha_coexistence.v1'
     check(criterion in run('match'), 'Criterion listing missing')
-    check('SATISFIED' in run('match', criterion, *fixed, '--observation-scope', 'natal'), 'Installed matching failed')
+    matched = run('match', criterion, *fixed, '--observation-scope', 'natal')
+    check('结构前提：满足；判据条件满足；范围完整' in matched, 'Installed matching failed')
     check('也许' in run('match', criterion, *fixed, '--observation-scope', 'natal', '--knowledge'), 'Installed explicit reading missing')
     month = run('match', 'editorial.spouse_palace_xingchong.v1', *fixed,
       '--observation-scope', 'natal_and_transits', '--transit-entry', 'at_month',
       '--ganzhi-year', '2024', '--ganzhi-month', '午', '--transit-kinds', 'liunian,liuyue')
-    check('UNKNOWN' not in month and '2024' in month and '午' in month, 'Installed Chinese month query failed')
+    check('坐标=按月；干支年=2024；干支月=午' in month and '；范围完整' in month, 'Installed Chinese month query failed')
     local = run('chart', '--birth-time', '2024-01-01T12:00:00+14:00', '--gender', 'female',
       '--precision', 'minute', '--longitude', '-157.4')
     check('2024-01-01T12:00:00+14:00' in local, 'Installed location input lost civil time')
     source = cwd / 'source.json'
     source.write_bytes((package / 'knowledge_data.json').read_bytes())
     run('knowledge', '--knowledge-source', str(source), '--validate-knowledge')
-    run('chart', '--knowledge', '--knowledge-source', str(source), '--output', str(source), error='overwrite')
+    run('chart', '--knowledge', '--knowledge-source', str(source), '--output', str(source), error='--output 不能覆盖知识编辑源文件')
     check(source.read_bytes() == (package / 'knowledge_data.json').read_bytes(), 'Source overwrite guard truncated source')
     files = {path.relative_to(cwd): path.read_bytes() for path in cwd.rglob('*') if path.is_file()}
     for tokens, reason in (

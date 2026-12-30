@@ -67,7 +67,7 @@ def test_runner_seed_binds_birth_gender(flag: str, seed: int, optimized: bool) -
     )
     assert result.stdout.startswith(f'random seed: {seed}\n')
     assert f'出生时刻：{expected.solar_datetime.isoformat()}\n' in result.stdout
-    assert f'，{expected.gender}，' in result.stdout
+    assert f'，{expected.gender.value}，' in result.stdout
     outputs.append(result.stdout)
   assert outputs[0] == outputs[1]
 

@@ -99,8 +99,8 @@ from bazi.defines import Tiangan
 from bazi.rules import ShenshaRules
 
 kb = KnowledgeBase.load()
-entry, = kb.query('国印贵人', viewpoint='MODERN')
 definition = ShenshaRules.GuoyinDef.MODERN
+entry, = kb.query('国印贵人', viewpoint=f'guoyin_def={definition.name}')
 print('取法', definition.name, '甲见' + str(ShenshaRules.GUOYIN[definition][Tiangan.甲]))
 print(entry.text)
 for limit in entry.limits:
@@ -119,7 +119,7 @@ print('来源说明', source.limitations)
 来源说明 原创说明。概述本仓署名，未增加已核实的古籍见证。文本源流仍未厘清。
 ```
 
-查询 `viewpoint='WUXING_JINGJI'` 可读另一条知识，计算表则用 `GuoyinDef.WUXING_JINGJI`。
+查询 `viewpoint='guoyin_def=WUXING_JINGJI'` 可读另一条知识，计算表则用 `GuoyinDef.WUXING_JINGJI`。
 已有流派配置时，计算继续使用 `school.guoyin_def`。知识读法文字与枚举之间没有自动绑定。
 
 这段代码只查表与知识，不创建命盘，也不执行“以哪柱查哪些位置”的命盘求值。三层支持要分别读：

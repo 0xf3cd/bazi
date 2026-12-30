@@ -57,7 +57,7 @@ bazi knowledge --list-values topic
 查询返回全部相关条目，也可以按文字搜索：
 
 ```sh
-bazi knowledge 文昌 --viewpoint XIN_XU
+bazi knowledge 文昌 --viewpoint wenchang_def=XIN_XU
 bazi knowledge --search "枭印"
 ```
 
@@ -71,6 +71,10 @@ bazi knowledge 丁 --show-sources
 ```
 
 知识查询不写文件。
+按对象查不到条目时，可以改用 `--search` 按关键词查找。例如，`bazi knowledge wuxing.tu` 没有匹配条目，
+用 `bazi knowledge --search 土` 可以查到含「土」的条目。
+如果搜索也没有结果，可以缩短搜索词，例如把「食神制杀」改成「制杀」。同时用了多个筛选条件时，也可以去掉一部分再查。
+在空的知识库里查询时，命令会显示「知识库中没有条目」。
 
 校验随包知识源：
 
@@ -93,7 +97,7 @@ bazi match editorial.guansha_coexistence.v1
 bazi match editorial.guansha_coexistence.v1 --birth-time "2000-01-01 12:00" --gender female --observation-scope natal
 ```
 
-`--observation-scope` 须显式选择；输出中的 `natal` 表示只观察原局。
+`--observation-scope` 须显式选择；传入 `natal` 时，输出的范围为「原局」。
 增加单流年时使用 `natal_and_liunian` 与干支年标签：
 
 ```sh
@@ -107,17 +111,23 @@ bazi match editorial.guansha_coexistence.v1 --birth-time "2000-01-01 12:00" --ge
 bazi match editorial.spouse_palace_xingchong.v1 --birth-time "2000-01-01 12:00" --gender female --precision hour --observation-scope natal_and_transits --transit-entry at_moment --solar-moment "2024-04-10T12:00:00" --transit-kinds dayun,liunian
 ```
 
-`at_moment` 需要 `hour` 或 `minute` 命盘精度，默认 `day` 盘会得到 `UNKNOWN`。
+`at_moment` 需要 `hour` 或 `minute` 命盘精度，默认 `day` 盘会显示「无法判断」。
 这里的 `--precision hour` 设置整张命盘的精度，含义见 {doc}`configuration`。
 若要改查干支年 2024 的午月，将上例的 `--transit-entry at_moment` 改为 `--transit-entry at_month`，
 把 `--solar-moment "2024-04-10T12:00:00"` 替换为 `--ganzhi-year 2024 --ganzhi-month 午`，其余参数保留。
 Python 请求与结果读取见 {doc}`integration`。
 
-`SATISFIED` 表示所选判据的结构事实满足；`NOT_SATISFIED` 表示不满足；`UNKNOWN` 表示所需观察不完整。
-部分证据存在时仍可能为 `UNKNOWN`。完整前提与局部条件由判据的 `entry_role` 区分，
-输出中的原因码 `premise_satisfied` 只表示当前判据的事实成立，局部条件判据也使用它。
-状态不认证条文本身为真，也不预测现实事件。默认只显示判别、证据与参考 ID；
-`--knowledge` 才读取并追加参考正文，不改变判据状态。自定义库缺项时显示该 ID 及“知识库未收录”。
+读结果时，先看判别状态：
+
+- 「满足」：当前判据的条件成立。判据可能检查完整前提，也可能只检查其中一项事实，两者由 `entry_role` 区分。判别结果不预测现实事件。
+- 「不满足」：观察范围完整，但条件不成立。例如检查配偶宫刑冲时，日支既不参与刑也不参与冲，便会显示「不满足；缺少所需事实；范围完整」。
+- 「无法判断」：所需观察不完整，已取得的证据仍会显示。缺少流运坐标时，按判据说明补上年份或查询入口及相应坐标。若只取得部分流运，可从「未取得种类」查看缺了哪几种。
+
+婚恋证据按原局内部、原局与岁运之间、岁运内部三组列出。「宫」标出日支参与的关系，
+「星」标出配偶星地支参与的关系，「明干」标出配偶星目标干参与的明干关系。同一组合可以分属多类。
+
+默认显示判别、证据与参考 ID；`--knowledge` 追加参考正文。自定义库未收录参考条目时会显示该 ID。
+参考条目的性别条件只影响是否显示条目，不改变判别。可用 `bazi knowledge --source tanyuan_qizi` 单独查阅随包的《命理探源》相关条目。
 
 ## 随机演示与帮助
 

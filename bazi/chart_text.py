@@ -127,7 +127,7 @@ def basic_text(chart: BaziChart, *, style: TextStyle | None = None) -> str:
   bazi = chart.bazi
   day_master_wx = traits(bazi.day_master).wuxing
   date_label = '生于 ' if bazi.longitude is None else '真太阳时日期：'
-  s += f'日元{_glyph(style, bazi.day_master)}{day_master_wx}，{bazi.gender}，{date_label}{bazi.solar_date}\n\n'
+  s += f'日元{_glyph(style, bazi.day_master)}{day_master_wx}，{bazi.gender.value}，{date_label}{bazi.solar_date}\n\n'
   if bazi.longitude is None:
     s += f'出生时刻：{bazi.solar_datetime.isoformat()}\n\n'
   location_time = bazi.location_time

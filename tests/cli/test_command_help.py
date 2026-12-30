@@ -35,6 +35,8 @@ def test_task_help_fits_one_screen(tmp_path: Path, task: str) -> None:
   assert result.returncode == 0
   assert len(result.stdout.splitlines()) <= 45, result.stdout
   assert '更多选项' in result.stdout
+  if task == 'match':
+    assert '无法判断' in result.stdout and 'UNKNOWN' not in result.stdout
 
 
 def test_gender_choices_and_chart_usage() -> None:

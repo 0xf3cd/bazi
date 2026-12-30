@@ -4,12 +4,15 @@ import json
 import re
 from dataclasses import FrozenInstanceError, asdict, fields, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
 from bazi.defines import Dizhi, Shishen, Tiangan, Wuxing
-from bazi.knowledge import DEFAULT_SOURCE_PATH, KnowledgeBase, KnowledgeEntry, KnowledgeObject, KnowledgeSource
+from bazi.knowledge import (
+  DEFAULT_SOURCE_PATH, KnowledgeBase, KnowledgeEntry, KnowledgeObject, KnowledgeSource,
+  SourceState, _SOURCE_STATE_LABELS,
+)
 
 
 def _data() -> dict[str, Any]:
@@ -61,7 +64,28 @@ def test_names_enums_and_ambiguity(tmp_path: Path) -> None:
     assert bundled.query(subject) == bundled.query(str(subject))
   assert bundled.query(Tiangan.JIA) == bundled.query(Tiangan.甲)
   assert bundled.query(Wuxing.WOOD) == bundled.query('wuxing.mu')
-  assert bundled.query('文昌', viewpoint='XIN_XU') == (bundled.entry('shensha.wenchang.xin_xu'),)
+
+
+@pytest.mark.parametrize('subject,viewpoint,claim_id', [
+  ('文昌', 'wenchang_def=XIN_XU', 'shensha.wenchang.xin_xu'),
+  ('文昌', 'wenchang_def=XIN_ZI', 'shensha.wenchang.lookup'),
+  ('天乙贵人', 'tianyi_def=GENG_WITH_XIN', 'shensha.tianyi.geng_with_xin'),
+  ('国印贵人', 'guoyin_def=MODERN', 'shensha.guoyin.modern'),
+  ('国印贵人', 'guoyin_def=WUXING_JINGJI', 'shensha.guoyin.wuxing_jingji'),
+  ('胎元', '三百日', 'concept.taiyuan.three_hundred_days'),
+  ('命宫', '其他月界', 'concept.minggong.month_boundary_candidates'),
+])
+def test_bundled_viewpoints_name_the_reading(subject: str, viewpoint: str, claim_id: str) -> None:
+  bundled = KnowledgeBase.load()
+  assert bundled.query(subject, viewpoint=viewpoint) == (bundled.entry(claim_id),)
+
+
+def test_legacy_attribution_is_not_a_viewpoint() -> None:
+  bundled = KnowledgeBase.load()
+  entry = bundled.entry('legacy.shishen.SH-001')
+  assert entry.viewpoint == ''
+  assert entry.attribution == '旧语料，出处未核'
+  assert '旧语料（未核）' not in bundled.filter_values('viewpoint')
 
 
 @pytest.mark.input_contract('bazi.knowledge', 'KnowledgeBase')
@@ -125,10 +149,37 @@ def test_mixed_sources_and_render_limits(tmp_path: Path) -> None:
   detailed = knowledge.render(entry, show_sources=True)
   for text in ('须结合命盘', '不推断事件', '读法一', '作者', '夹注，不能当正文。', 'unverified', '出处'):
     assert text in short and text in detailed
+  assert [line for line in short.splitlines() if line.startswith('来源状态：')] == [
+    '来源状态：原文出处已核', '来源状态：来源未核实',
+  ]
+  assert knowledge.sources['source'].state == 'witnessed'
+  assert knowledge.sources['unverified'].state == 'unverified'
   assert '原文：甲,丁.' not in short and '原文：甲,丁.' in detailed
-  for key in ('edition', 'locator', 'url', 'supports', 'attribution'):
-    assert data['sources'][0][key] in detailed
+  for text in ('来源署名：某人', '版本：甲本', '定位：第六页', '链接：https://example.org',
+               '引文／记录：原文：甲,丁.', '支持范围：只支持一格', '来源说明：夹注，不能当正文。'):
+    assert text in detailed.splitlines()
   assert '原文：甲,丁.' == knowledge.sources['source'].excerpt
+
+
+def test_source_state_labels_are_complete() -> None:
+  assert set(_SOURCE_STATE_LABELS) == set(get_args(SourceState))
+
+
+@pytest.mark.parametrize('state,label', [
+  ('witnessed', '原文出处已核'), ('editorial', '原创说明'),
+  ('unverified', '来源未核实'), ('repository_attributed', '仓内实现归属'),
+  ('WITNESSED', 'WITNESSED'),
+])
+def test_source_state_display(state: str, label: str) -> None:
+  class Text(str):
+    def __eq__(self, other: object) -> bool:
+      return isinstance(other, str) and self.casefold() == other.casefold()
+
+  source = KnowledgeSource('source', '出处', state=Text(state)) # type: ignore[arg-type] # Accepted by the runtime check.
+  entry = KnowledgeEntry('entry', ('stem.ding',), '正文', sources=('source',))
+  knowledge = KnowledgeBase((KnowledgeObject('stem.ding', 'tiangan', '丁'),), (source,), (entry,))
+  assert f'来源状态：{label}' in knowledge.render(entry).splitlines()
+  assert str(source.state) == state
 
 
 def test_result_order_and_immutability() -> None:

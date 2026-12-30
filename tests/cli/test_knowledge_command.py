@@ -30,7 +30,7 @@ def test_list_values_matches_the_library(tmp_path: Path, flag: str, dimension: s
 @pytest.mark.parametrize('tokens,filters', [
   (('丁',), {'subject': '丁'}),
   (('--object', 'tiangan.ding'), {'subject': 'tiangan.ding'}),
-  (('文昌', '--viewpoint', 'XIN_XU'), {'subject': '文昌', 'viewpoint': 'XIN_XU'}),
+  (('文昌', '--viewpoint', 'wenchang_def=XIN_XU'), {'subject': '文昌', 'viewpoint': 'wenchang_def=XIN_XU'}),
   (('--topic', '定义'), {'topic': '定义'}),
   (('--source', 'repository_guoyin_variants'), {'source_id': 'repository_guoyin_variants'}),
   (('--all',), {}),
@@ -51,7 +51,10 @@ def test_literal_search_matches_library(tmp_path: Path, keyword: str) -> None:
   expected = library.search(keyword)
   result = run_cli(tmp_path, 'knowledge', '--search', keyword)
   assert result.returncode == 0 and result.stderr == ''
-  assert result.stdout == (''.join(library.render(entry) + '\n\n' for entry in expected) if expected else '无匹配条目。\n')
+  assert result.stdout == (
+    ''.join(library.render(entry) + '\n\n' for entry in expected)
+    if expected else '无匹配条目。可更换或缩短搜索词后重试。\n'
+  )
 
 
 @pytest.mark.parametrize('tokens,error', [

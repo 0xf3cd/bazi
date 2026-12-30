@@ -1,5 +1,7 @@
 # Copyright (C) 2026 Ningqi Wang (0xf3cd) <https://github.com/0xf3cd>
 
+from dataclasses import replace
+
 from bazi.bazi import Bazi
 from bazi.bazi_chart import BaziChart
 from bazi.context_matching import NatalObservation, LiunianObservation, LiunianPosition, CriterionResult, evaluate_context
@@ -28,7 +30,7 @@ def test_literal_witnesses_and_negative_control() -> None:
   )
   assert tuple((str(o.position), o.index, str(o.ganzhi), str(o.layer), str(o.stem), str(o.shishen)) for o in occurrences(result)) == expected
   assert all(isinstance(o.position, Zhu) for o in occurrences(result))
-  assert any(line.startswith('证据：natal.月；') for line in result.render().splitlines())
+  assert any(line.startswith('证据：月柱 ') for line in result.render().splitlines())
   assert result.criterion.status == 'SATISFIED' and result.criterion.scope_complete
   assert result.criterion.reason == 'premise_satisfied'
   assert result.reference_ids == LEGAL
@@ -103,6 +105,8 @@ def test_evidence_keeps_year_kind_input() -> None:
   assert result.observation == LiunianObservation(2024)
   assert result.bazi == chart(1).bazi
   assert len(occurrences(result)) == 13
+  occurrence = replace(occurrences(result)[-1], position=LiunianPosition(True))
+  assert '证据：流年 1 甲辰；藏干；癸=正财' in replace(result, evidence=(occurrence,)).render().splitlines()
   assert tuple((o.position, str(o.ganzhi), str(o.layer), str(o.stem), str(o.shishen)) for o in occurrences(result)[-3:]) == (
     (LiunianPosition(2024), '甲辰', '藏干', '戊', '比肩'),
     (LiunianPosition(2024), '甲辰', '藏干', '乙', '正官'),

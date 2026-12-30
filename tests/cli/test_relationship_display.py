@@ -147,7 +147,14 @@ def test_kongwang_display_keeps_anchor_and_target() -> None:
   assert cli._kongwang_strs((KongwangResult(Zhu.日, anchor, (
     KongwangHit(TransitKind.DAYUN, target),
     KongwangHit(TransitKind.LIUNIAN, target),
-  )),)) == ['日柱 甲子 → 旬空戌亥；命中：dayun 甲戌、liunian 甲戌']
+  )),)) == ['日柱 甲子 → 旬空戌亥；命中：大运 甲戌、流年 甲戌']
+
+
+def test_chart_names_the_liunian_hit(capsys: pytest.CaptureFixture[str]) -> None:
+  assert cli.main(['chart', '--birth-time', '2000-01-01 12:00', '--gender', 'male', '--relationship']) == 0
+  text = capsys.readouterr().out
+  assert '日柱 戊午 → 旬空子丑；命中：流年 庚子' in text
+  assert 'liunian' not in text
 
 
 def _plain_shensha(shensha: ShenshaAnalysis | AtBirthShenshaAnalysis) -> list[str]:
@@ -167,7 +174,7 @@ def _plain_kongwang(results: tuple[KongwangResult, ...]) -> list[str]:
   for result in results:
     absent = ''.join(branch for branch in '子丑寅卯辰巳午未申酉戌亥' if branch in set(map(str, result.xunkong)))
     hits = '、'.join(
-      f'{str(hit.position) + "柱" if isinstance(hit.position, Zhu) else hit.position.value} {hit.ganzhi}'
+      f'{str(hit.position) + "柱" if isinstance(hit.position, Zhu) else "流年"} {hit.ganzhi}'
       for hit in result.hits
     ) or '无'
     lines.append(f'{result.anchor}柱 {result.ganzhi} → 旬空{absent}；命中：{hits}')
