@@ -2,6 +2,7 @@
 
 '''仓内原作参考文字的显式范围前提判别；不判断现实事件、力量或有效制化。'''
 
+import operator
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from typing import ClassVar, Final, Literal, NamedTuple, TypeVar
@@ -549,7 +550,7 @@ class ContextResult:
     scope = f'范围：全部明藏干；{_SCOPE_LABELS[observation.scope]}'
     if isinstance(observation, LiunianObservation):
       year = observation.ganzhi_year
-      scope += f'；干支年={"未提供" if year is None else int.__repr__(year)}'
+      scope += f'；干支年={"未提供" if year is None else operator.index(year)}'
     lines = [
       f'判据：{criterion.criterion_id}；{criterion.definition}',
       scope,
@@ -558,7 +559,7 @@ class ContextResult:
     for value in self.evidence:
       position = value.position
       if isinstance(position, LiunianPosition):
-        where = f'流年 {int.__repr__(position.ganzhi_year)} {value.ganzhi}'
+        where = f'流年 {operator.index(position.ganzhi_year)} {value.ganzhi}'
       else:
         where = f'{position}柱 {value.ganzhi}'
       lines.append(f'证据：{where}；{value.layer}；{value.stem}={value.shishen}')
@@ -575,7 +576,7 @@ class ContextResult:
     if coordinate is not None:
       parts: list[str] = [_TRANSIT_ENTRY_LABELS[coordinate.entry]]
       if isinstance(coordinate, (YearCoordinate, MonthCoordinate)):
-        parts.append(f'干支年={int.__repr__(coordinate.ganzhi_year)}')
+        parts.append(f'干支年={operator.index(coordinate.ganzhi_year)}')
       if isinstance(coordinate, MonthCoordinate):
         parts.append(f'干支月={coordinate.ganzhi_month}')
       if isinstance(coordinate, DateCoordinate):
