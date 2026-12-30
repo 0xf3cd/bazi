@@ -26,7 +26,7 @@ from .context_matching import (
 )
 from .school import BaziConfig
 from .transit_chart import TransitChart
-from .transits import TransitKind
+from .transits import TransitKind, _TRANSIT_KIND_LABELS
 from .utils.bazi_utils import traits, shishen
 from .analyzer.relationship import (
   RelationshipAnalyzer, ShenshaAnalysis, AtBirthShenshaAnalysis, SHENSHA_LABELS, WHOLE_PILLAR_SHENSHA_LABELS,
@@ -142,7 +142,7 @@ def _kongwang_strs(results: tuple[KongwangResult, ...]) -> list[str]:
     hit_texts: list[str] = []
     for hit in result.hits:
       position = hit.position
-      label = f'{position}柱' if isinstance(position, Zhu) else position.value
+      label = f'{position}柱' if isinstance(position, Zhu) else _TRANSIT_KIND_LABELS[position]
       hit_texts.append(f'{label} {hit.ganzhi}')
     lines.append(f'{result.anchor}柱 {result.ganzhi} → 旬空{absent}；命中：{"、".join(hit_texts) or "无"}')
   return lines
@@ -245,7 +245,8 @@ def _knowledge_main(args: argparse.Namespace, *, query: bool) -> int:
       print(text)
       print()
     if not texts:
-      print('无匹配条目。可缩短搜索词，或减少筛选条件后重试。')
+      hint = '缩短搜索词' if args.search is not None else '更换查询对象'
+      print(f'无匹配条目。可{hint}，或减少筛选条件后重试。')
   return 0
 
 
@@ -376,7 +377,7 @@ def _matching_main(args: argparse.Namespace) -> int:
   text = result.render()
   if knowledge is not None:
     if not result.reference_ids and info.claim_ids:
-      text += '\n本次输入不符合参考条目的性别条件；仍可用 bazi knowledge 查阅。'
+      text += '\n本次输入不符合参考条目的性别条件。可单独查阅随包条目：bazi knowledge --source tanyuan_qizi'
     for claim_id in result.reference_ids:
       entry = knowledge.entries.get(claim_id)
       text += '\n\n' + (
@@ -499,10 +500,10 @@ def _add_match_arguments(parser: argparse.ArgumentParser) -> None:
   common.add_argument('--observation-scope', choices=get_args(ScopeName), help='判别范围，须显式选择；各判据支持的范围见判据说明。')
   more = parser.add_argument_group('更多选项（按判据说明所需给出，其余可省略）')
   more.add_argument('--ganzhi-year', type=int, help='干支年坐标，写公历年份数字，如 2024。')
-  more.add_argument('--transit-entry', choices=get_args(TransitEntry), help='岁运查询入口（婚恋判据）。')
+  more.add_argument('--transit-entry', choices=get_args(TransitEntry), help='婚恋判据的流运坐标入口，如 at_year 配 --ganzhi-year 2024。')
   more.add_argument('--ganzhi-month', type=_ganzhi_month, help='干支月坐标（中文支名，如 午），配 at_month 入口与 --ganzhi-year。')
   more.add_argument('--solar-date', type=_solar_date, help='东八区公历日期坐标，如 2024-04-10，配 at_date 入口。')
-  more.add_argument('--solar-moment', type=_solar_moment, help='东八区时刻坐标，如 2024-04-10T12:00:00，配 at_moment 入口；day 精度的命盘判别为 UNKNOWN。')
+  more.add_argument('--solar-moment', type=_solar_moment, help='东八区时刻，如 2024-04-10T12:00:00，配 at_moment；须用 hour 或 minute 精度，默认 day 精度会显示「无法判断」。')
   more.add_argument('--transit-kinds', help='逗号分隔的岁运种类（xiaoyun,dayun,liunian,liuyue,liuri）。')
   more.add_argument('--precision', help='出生精度：day（日）、hour（时）、minute（分），默认 day。')
   more.add_argument('--longitude', type=float, help=_LONGITUDE_HELP)

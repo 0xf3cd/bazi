@@ -17,7 +17,7 @@ from api_contract import DECLARED_MEMBERS
 from bazi.context_matching import CriterionInfo, criteria
 from bazi.knowledge import (
   KnowledgeBase, KnowledgeEntry, KnowledgeObject, KnowledgeSource,
-  _SOURCE_FIELD_LABELS, _SOURCE_STATE_LABELS,
+  _SOURCE_FIELD_LABELS, _source_state_text,
 )
 
 
@@ -186,8 +186,8 @@ class KnowledgeCatalog(SphinxDirective):
         and not (isinstance(field_values[name], Mapping) and not field_values[name])
       }
       section += self.fields([(name, field_values[name]) for name in primary], primary)
-      if isinstance(value, KnowledgeSource) and value.state is not None:
-        section += nodes.paragraph(text=f'{_SOURCE_FIELD_LABELS["state"]}：{_SOURCE_STATE_LABELS[value.state]}')
+      if kind == 'sources' and value.state is not None:
+        section += nodes.paragraph(text=_source_state_text(value.state))
       if kind == 'entries':
         section.extend(self.references(kb, value))
       if kind == 'criteria':

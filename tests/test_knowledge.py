@@ -152,9 +152,27 @@ def test_mixed_sources_and_render_limits(tmp_path: Path) -> None:
   assert knowledge.sources['source'].state == 'witnessed'
   assert knowledge.sources['unverified'].state == 'unverified'
   assert '原文：甲,丁.' not in short and '原文：甲,丁.' in detailed
-  for key in ('edition', 'locator', 'url', 'supports', 'attribution'):
-    assert data['sources'][0][key] in detailed
+  for text in ('来源署名：某人', '版本：甲本', '定位：第六页', '链接：https://example.org',
+               '引文／记录：原文：甲,丁.', '支持范围：只支持一格', '来源说明：夹注，不能当正文。'):
+    assert text in detailed.splitlines()
   assert '原文：甲,丁.' == knowledge.sources['source'].excerpt
+
+
+@pytest.mark.parametrize('state,label', [
+  ('witnessed', '原文出处已核'), ('editorial', '原创说明'),
+  ('unverified', '来源未核实'), ('repository_attributed', '仓内实现归属'),
+  ('WITNESSED', 'WITNESSED'),
+])
+def test_source_state_display(state: str, label: str) -> None:
+  class Text(str):
+    def __eq__(self, other: object) -> bool:
+      return isinstance(other, str) and self.casefold() == other.casefold()
+
+  source = KnowledgeSource('source', '出处', state=Text(state)) # type: ignore[arg-type] # Accepted by the runtime check.
+  entry = KnowledgeEntry('entry', ('stem.ding',), '正文', sources=('source',))
+  knowledge = KnowledgeBase((KnowledgeObject('stem.ding', 'tiangan', '丁'),), (source,), (entry,))
+  assert f'来源状态：{label}' in knowledge.render(entry).splitlines()
+  assert str(source.state) == state
 
 
 def test_result_order_and_immutability() -> None:

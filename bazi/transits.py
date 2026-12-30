@@ -56,6 +56,15 @@ class TransitKind(Enum):
   LIURI   = 'liuri'
 
 
+_TRANSIT_KIND_LABELS: Final[frozendict[TransitKind, str]] = frozendict({
+  TransitKind.XIAOYUN: '小运',
+  TransitKind.DAYUN:   '大运',
+  TransitKind.LIUNIAN: '流年',
+  TransitKind.LIUYUE:  '流月',
+  TransitKind.LIURI:   '流日',
+})
+
+
 @dataclass(frozen=True)
 class TransitSet:
   '''一组不可变且顺序固定的具名流运干支。'''

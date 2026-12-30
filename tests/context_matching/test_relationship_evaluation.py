@@ -45,6 +45,12 @@ def test_month_and_date_coordinates_render() -> None:
   assert '坐标=按日；公历日=2024-04-10' in at_date.render()
 
 
+def test_coordinate_year_displays_as_integer() -> None:
+  for coordinate in (YearCoordinate(True), MonthCoordinate(True, _Dizhi.辰)):
+    result = rel_match(observation=TransitObservation((TransitKind.LIUNIAN,), coordinate))
+    assert '干支年=1；' in result.render()
+
+
 def test_palace_verdict_matches_observations() -> None:
   # 宫刑冲: the male chart with 子午冲＋午午自刑 is SATISFIED; the 丙寅 day chart without 刑 or 冲 is NOT_SATISFIED.
   satisfied = rel_match()
@@ -54,6 +60,7 @@ def test_palace_verdict_matches_observations() -> None:
   assert '已知观察：日柱地支是否参与冲：是；日柱地支是否参与刑：是' in satisfied.render()
   unsatisfied = rel_match(birth='2000-01-09 12:00')
   assert unsatisfied.criterion.status == 'NOT_SATISFIED' and unsatisfied.criterion.reason == 'required_classification_absent'
+  assert '事实判别：不满足；缺少所需事实；范围完整' in unsatisfied.render().splitlines()
   assert dict(unsatisfied.criterion.observations) == {'day_pillar_in_chong': False, 'day_pillar_in_xing': False}
   assert '已知观察：日柱地支是否参与冲：否；日柱地支是否参与刑：否' in unsatisfied.render()
   for result in (satisfied, unsatisfied):
@@ -107,6 +114,7 @@ def test_partial_kinds_keep_obtained_evidence() -> None:
   assert tuple(obtained_transits(partial)) == (TransitKind.DAYUN,)
   assert isinstance(partial.observation, TransitObservation) and partial.observation.kinds == (TransitKind.XIAOYUN, TransitKind.DAYUN)
   assert '请求种类=小运、大运；取得种类=大运；未取得种类=小运' in partial.render()
+  assert '  宫·半合：日柱 戊午、大运 甲戌' in partial.render().splitlines()
 
 
 def test_missing_kinds_return_no_transits() -> None:
@@ -175,7 +183,8 @@ def test_relationship_reference_matrix(criterion_id: str, claim_id: str) -> None
     assert KnowledgeBase.load().entry(claim_id).text not in rendered
     # NOT_SATISFIED/UNKNOWN use the same reference wording as SATISFIED; no 「已核结构命中」 appears.
     assert '已核结构命中' not in rendered
-    assert '事实判别：' in rendered
+    status = {'SATISFIED': '满足', 'NOT_SATISFIED': '不满足', 'UNKNOWN': '无法判断'}
+    assert f'事实判别：{status[result.criterion.status]}；' in rendered
     assert '事实判别不表示原文完整条件已满足，也不表示现实事件成立。' in rendered
     assert '前提满足只表示本范围内的原作使用条件满足' not in rendered
 
@@ -217,9 +226,18 @@ def test_render_labels_categories_scopes() -> None:
   natal = rel_match(PALACE, birth='2000-01-01 12:00')
   rendered = natal.render()
   assert (
-    '证据：原局内部；宫·刑：日柱 戊午、时柱 戊午；宫·冲：月柱 丙子、日柱 戊午；宫·破：年柱 己卯、日柱 戊午；'
-    '宫·生：年柱 己卯、日柱 戊午；宫·克：月柱 丙子、日柱 戊午；星·刑：年柱 己卯、月柱 丙子；星·冲：月柱 丙子、日柱 戊午；'
-    '星·冲：月柱 丙子、时柱 戊午；星·生：年柱 己卯、月柱 丙子；星·克：月柱 丙子、日柱 戊午；星·克：月柱 丙子、时柱 戊午'
+    '证据：原局内部\n'
+    '  宫·刑：日柱 戊午、时柱 戊午\n'
+    '  宫·冲：月柱 丙子、日柱 戊午\n'
+    '  宫·破：年柱 己卯、日柱 戊午\n'
+    '  宫·生：年柱 己卯、日柱 戊午\n'
+    '  宫·克：月柱 丙子、日柱 戊午\n'
+    '  星·刑：年柱 己卯、月柱 丙子\n'
+    '  星·冲：月柱 丙子、日柱 戊午\n'
+    '  星·冲：月柱 丙子、时柱 戊午\n'
+    '  星·生：年柱 己卯、月柱 丙子\n'
+    '  星·克：月柱 丙子、日柱 戊午\n'
+    '  星·克：月柱 丙子、时柱 戊午'
   ) in rendered
   assert '证据：原局×岁运；无' in rendered and '证据：岁运内部；无' in rendered
   # Cross-group combos land in the 原局×岁运 section; the 2016 岁运 flips the 宫刑冲 criterion from NOT to SAT.
@@ -232,8 +250,13 @@ def test_render_labels_categories_scopes() -> None:
     '请求种类=大运、流年；取得种类=大运、流年；未取得种类=无'
   ) in rendered.splitlines()
   assert (
-    '证据：原局×岁运；宫·六合：日柱 丙寅、大运 乙亥；宫·刑：日柱 丙寅、流年 丙申；宫·冲：日柱 丙寅、流年 丙申；'
-    '宫·破：日柱 丙寅、大运 乙亥；宫·生：日柱 丙寅、大运 乙亥；宫·克：日柱 丙寅、流年 丙申'
+    '证据：原局×岁运\n'
+    '  宫·六合：日柱 丙寅、大运 乙亥\n'
+    '  宫·刑：日柱 丙寅、流年 丙申\n'
+    '  宫·冲：日柱 丙寅、流年 丙申\n'
+    '  宫·破：日柱 丙寅、大运 乙亥\n'
+    '  宫·生：日柱 丙寅、大运 乙亥\n'
+    '  宫·克：日柱 丙寅、流年 丙申'
   ) in rendered
   # 明干 category: 辛 shows in the 2021 辛丑流年, so transit 明干 combos carry the 「明干」 label; pure-transit combos land in the 岁运内部 section.
   toug = evaluate_context(chart_from('2000-01-09 12:00', 'male'), criterion_id=TOUGAN, observation=TransitObservation(
@@ -244,7 +267,7 @@ def test_render_labels_categories_scopes() -> None:
   assert '明干·合：日柱 丙寅、流年 辛丑' in rendered
   assert '明干·生：年柱 己卯、流年 辛丑' in rendered
   assert rendered.count('明干·克：') == 4
-  assert '证据：岁运内部；明干·克：大运 甲戌、流年 辛丑' in rendered
+  assert '证据：岁运内部\n  明干·克：大运 甲戌、流年 辛丑' in rendered
 
 
 def test_cross_group_gong_precise_participants() -> None:

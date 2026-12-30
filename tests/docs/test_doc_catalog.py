@@ -4,6 +4,7 @@ import sys
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -15,10 +16,10 @@ sys.path.insert(0, str(ROOT / 'tests'))
 sys.path.insert(0, str(ROOT / 'docs/_ext'))
 
 from run_doc_checks import Page, check_entry_references, check_related
-from knowledge_catalog import catalog_label, entry_label, json_value
+from knowledge_catalog import KnowledgeCatalog, catalog_label, entry_label, json_value
 from bazi.common import frozendict
 from bazi.context_matching import criteria
-from bazi.knowledge import KnowledgeBase
+from bazi.knowledge import KnowledgeBase, KnowledgeSource
 
 
 class Option(Enum):
@@ -62,6 +63,18 @@ def test_chinese_fields_keep_original_keys():
     '<dt class="catalog-field-text">条文:</dt><dd><p>原文</p></dd>'
     '</dl></section>')
   assert page.sections['catalog-entries-example'] == {'text': '原文'}
+
+
+def test_source_state_precedes_raw_metadata():
+  source = KnowledgeSource('sample', '书名', locator='卷一', url='https://example.org', state='editorial')
+  directive = object.__new__(KnowledgeCatalog)
+  directive.arguments = ['sources']
+  with patch.object(KnowledgeBase, 'load', return_value=KnowledgeBase((), (source,), ())):
+    section, = directive.run()
+  visible, _, metadata = section.astext().partition('<details')
+  assert '作品\n\n书名\n\n定位\n\n卷一\n\n链接\n\nhttps://example.org' in visible
+  assert '来源状态：原创说明' in visible
+  assert 'state\n\neditorial' in metadata
 
 
 def test_observation_metadata_serializes_as_names():

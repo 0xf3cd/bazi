@@ -38,7 +38,7 @@ def test_validation_and_empty_query(tmp_path: Path) -> None:
   result = run_cli(tmp_path, 'knowledge', '--validate-knowledge')
   assert result.returncode == 0 and result.stdout == '校验通过：347 条目，58 对象，41 来源。\n'
   empty = run_cli(tmp_path, 'knowledge', 'wuxing.tu')
-  assert empty.returncode == 0 and empty.stdout == '无匹配条目。可缩短搜索词，或减少筛选条件后重试。\n'
+  assert empty.returncode == 0 and empty.stdout == '无匹配条目。可更换查询对象，或减少筛选条件后重试。\n'
   assert list(tmp_path.iterdir()) == []
 
 
@@ -107,7 +107,7 @@ def test_cli_can_query_every_registered_source(tmp_path: Path, source_id: str) -
   selected = KNOWLEDGE_BASE.query(source_id=source_id)
   expected = (
     ''.join(KNOWLEDGE_BASE.render(entry) + '\n\n' for entry in selected)
-    if selected else '无匹配条目。可缩短搜索词，或减少筛选条件后重试。\n'
+    if selected else '无匹配条目。可更换查询对象，或减少筛选条件后重试。\n'
   )
   assert result.returncode == 0 and result.stdout == expected
 

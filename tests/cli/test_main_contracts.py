@@ -206,7 +206,7 @@ def test_match_main_preserves_domain_requests(
   if reference:
     if criterion_id == XINGCHONG:
       assert not expected.reference_ids
-      text += '\n本次输入不符合参考条目的性别条件；仍可用 bazi knowledge 查阅。'
+      text += '\n本次输入不符合参考条目的性别条件。可单独查阅随包条目：bazi knowledge --source tanyuan_qizi'
     else:
       kb = KnowledgeBase.load()
       text += ''.join('\n\n' + kb.render(kb.entry(identifier)) for identifier in expected.reference_ids)

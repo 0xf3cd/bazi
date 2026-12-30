@@ -1,5 +1,7 @@
 # Copyright (C) 2026 Ningqi Wang (0xf3cd) <https://github.com/0xf3cd>
 
+from dataclasses import replace
+
 from bazi.bazi import Bazi
 from bazi.bazi_chart import BaziChart
 from bazi.context_matching import NatalObservation, LiunianObservation, LiunianPosition, CriterionResult, evaluate_context
@@ -103,6 +105,8 @@ def test_evidence_keeps_year_kind_input() -> None:
   assert result.observation == LiunianObservation(2024)
   assert result.bazi == chart(1).bazi
   assert len(occurrences(result)) == 13
+  occurrence = replace(occurrences(result)[-1], position=LiunianPosition(True))
+  assert '证据：流年 1 甲辰；藏干；癸=正财' in replace(result, evidence=(occurrence,)).render().splitlines()
   assert tuple((o.position, str(o.ganzhi), str(o.layer), str(o.stem), str(o.shishen)) for o in occurrences(result)[-3:]) == (
     (LiunianPosition(2024), '甲辰', '藏干', '戊', '比肩'),
     (LiunianPosition(2024), '甲辰', '藏干', '乙', '正官'),

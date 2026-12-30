@@ -8,7 +8,7 @@ from bazi.defines import Zhu, Ganzhi
 from bazi.transit_chart import TransitChart
 from bazi.transits import TransitSet
 
-from matching_samples import FEMALE, LEGAL, RELATIONSHIP, match, record
+from matching_samples import DING, FEMALE, LEGAL, RELATIONSHIP, match, record
 from matching_samples import occurrences
 
 
@@ -24,6 +24,12 @@ def test_incomplete_scope_beats_partial_natal(day: int, year: int | None, reason
   assert result.criterion.observations['observed_coexistence'] is (day == 3)
   assert result.reference_ids == LEGAL
   assert result.render().count('结构前提：无法判断') == 1
+
+
+def test_render_explains_unmet_conditions() -> None:
+  assert '结构前提：不满足；缺少所需事实；范围完整' in match(1).render().splitlines()
+  assert '结构前提：不满足；不满足女命条件；范围完整' in match(gender='male', criterion_id=FEMALE).render().splitlines()
+  assert '事实判别：不满足；日主不符；范围完整' in match(criterion_id=DING).render().splitlines()
 
 
 def test_render_distinguishes_unused_missing_year() -> None:

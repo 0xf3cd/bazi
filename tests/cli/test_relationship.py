@@ -189,6 +189,19 @@ def test_unordered_kinds_are_normalized(tmp_path: Path) -> None:
   assert '请求种类=大运、流年；取得种类=大运、流年' in result.stdout
 
 
+@pytest.mark.parametrize('criterion_id,claim_id', [
+  (PALACE, 'editorial.tanyuan.wife_palace_xingchong.v1'),
+  (TOUGAN, 'editorial.tanyuan.wife_star_gantou.v1'),
+])
+def test_filtered_reference_can_be_looked_up(tmp_path: Path, criterion_id: str, claim_id: str) -> None:
+  result = run_cli(tmp_path, 'match', criterion_id, *BIRTH, '--gender', 'female', '--observation-scope', 'natal', '--knowledge')
+  assert result.returncode == 0 and claim_id not in result.stdout
+  hint = result.stdout.splitlines()[-1]
+  assert '性别条件' in hint and hint.endswith('bazi knowledge --source tanyuan_qizi')
+  lookup = run_cli(tmp_path, 'knowledge', '--source', 'tanyuan_qizi')
+  assert lookup.returncode == 0 and f'条目：{claim_id}' in lookup.stdout.splitlines()
+
+
 @pytest.mark.parametrize('entry,gender,kinds,coordinates', [
   ('at_month', 'female', 'liuyue,liunian', ('--ganzhi-year', '2024', '--ganzhi-month', '午')),
   ('at_date', 'male', 'liuri', ('--solar-date', '2024-04-10')),
@@ -237,8 +250,8 @@ def test_extra_month_field_names_library_field(tmp_path: Path) -> None:
 def test_legal_relationship_combinations(tmp_path: Path, entry_args: tuple[str, ...], flag: tuple[str, ...]) -> None:
   result = run_cli(tmp_path, *REL_TRANSIT_BASE, '--transit-kinds', 'liunian', *entry_args, *flag)
   assert result.returncode == 0, result.stderr
-  assert '事实判别：' in result.stdout and '证据：原局内部；' in result.stdout
-  assert '证据：原局×岁运；' in result.stdout and '证据：岁运内部；' in result.stdout
+  assert '事实判别：' in result.stdout and '证据：原局内部\n' in result.stdout
+  assert '证据：原局×岁运' in result.stdout and '证据：岁运内部；无' in result.stdout
   # at_moment requires a HOUR/MINUTE natal chart; with DAY precision the unavailable entry is an EXIT 0 UNKNOWN, not an error.
   if entry_args[1] == 'at_moment':
     assert '事实判别：无法判断；流运不可用或未齐；范围不完整' in result.stdout

@@ -14,7 +14,7 @@ from .analyzer.relationship import RelationshipEvidence, spouse_evidence
 from ._validation import _choice, _utf8
 from .school import BaziPrecision, BaziSchool, DayunYearRule
 from .transit_chart import TransitChart
-from .transits import TransitKind, TransitSet
+from .transits import TransitKind, TransitSet, _TRANSIT_KIND_LABELS
 from .utils.bazi_utils import hidden_tiangans, shishen
 
 
@@ -42,6 +42,15 @@ _CRITERION_REASON_LABELS: Final[frozendict[CriterionReason, str]] = frozendict({
   'female_gate_false':              '不满足女命条件',
   'missing_transit_coordinate':     '缺少流运坐标',
   'transit_unavailable':            '流运不可用或未齐',
+})
+
+_STATUS_BY_REASON: Final[frozendict[CriterionReason, MatchStatus]] = frozendict({
+  'premise_satisfied':              'SATISFIED',
+  'required_classification_absent': 'NOT_SATISFIED',
+  'day_master_differs':             'NOT_SATISFIED',
+  'female_gate_false':              'NOT_SATISFIED',
+  'missing_transit_coordinate':     'UNKNOWN',
+  'transit_unavailable':            'UNKNOWN',
 })
 
 '''CLI 与目录使用的观察范围名称；具体请求由 Observation 表达。'''
@@ -169,15 +178,6 @@ def _observation_keys(criterion_id: str) -> tuple[str, ...]:
 _RELATED_GENDERS: Final[frozendict[str, BaziGender]] = frozendict({
   'editorial.tanyuan.wife_palace_xingchong.v1': BaziGender.MALE,
   'editorial.tanyuan.wife_star_gantou.v1':      BaziGender.MALE,
-})
-
-_STATUS_BY_REASON: Final[frozendict[CriterionReason, MatchStatus]] = frozendict({
-  'premise_satisfied':              'SATISFIED',
-  'required_classification_absent': 'NOT_SATISFIED',
-  'day_master_differs':             'NOT_SATISFIED',
-  'female_gate_false':              'NOT_SATISFIED',
-  'missing_transit_coordinate':     'UNKNOWN',
-  'transit_unavailable':            'UNKNOWN',
 })
 
 
@@ -462,14 +462,6 @@ class CriterionResult:
 _NATAL_SEQUENCE_LENGTH: Final[int] = len(Zhu)
 
 
-_TRANSIT_KIND_LABELS: Final[frozendict[TransitKind, str]] = frozendict({
-  TransitKind.XIAOYUN: '小运',
-  TransitKind.DAYUN:   '大运',
-  TransitKind.LIUNIAN: '流年',
-  TransitKind.LIUYUE:  '流月',
-  TransitKind.LIURI:   '流日',
-})
-
 _PRECISION_LABELS: Final[frozendict[BaziPrecision, str]] = frozendict({
   BaziPrecision.DAY:    '按日',
   BaziPrecision.HOUR:   '按时辰',
@@ -513,6 +505,7 @@ class ContextResult:
         f'经度={location.longitude}',
         f'真太阳时={location.apparent_time.isoformat()}',
       ))
+
     config = bazi.config
     school_options = '、'.join(
       f'{option.name}={value.name}'
@@ -527,6 +520,7 @@ class ContextResult:
     return '；'.join(parts)
 
   def _render_judgment(self, label: str) -> tuple[str, str, str]:
+    '''分列判别、输入和已知观察；范围不完整时仍显示已有的观察。'''
     criterion = self.criterion
     status = _MATCH_STATUS_LABELS[criterion.status]
     reason = _CRITERION_REASON_LABELS[criterion.reason]
@@ -634,7 +628,8 @@ class ContextResult:
               f'{positions.get(occurrence.index, "未知位置")} {occurrence.ganzhi}'
               for occurrence in sorted(combo, key=lambda occurrence: occurrence.index)
             ))
-      lines.append(f'证据：{scope_name}；' + ('；'.join(chunks) if chunks else '无'))
+      lines.append(f'证据：{scope_name}' + ('' if chunks else '；无'))
+      lines.extend(f'  {chunk}' for chunk in chunks)
 
     lines.extend(self._render_references())
     return '\n'.join(lines)

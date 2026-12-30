@@ -2,6 +2,7 @@
 
 from dataclasses import FrozenInstanceError, asdict, fields, replace
 from datetime import datetime
+from enum import Enum
 from typing import Any, get_args
 
 import pytest
@@ -27,18 +28,24 @@ def test_input_identity_includes_configuration() -> None:
   assert result.bazi.solar_datetime == datetime(2000, 1, 3, 12) and str(result.bazi.gender) == 'female'
   assert result.bazi.config == DEFAULT_CONFIG
   assert len(fields(result.bazi.config.school)) == 25
+  assert all(isinstance(option.default, Enum) for option in fields(BaziSchool))
+  assert '出生精度=按日；大运年份=按节换算；流派选项=默认' in result.render()
   assert result.bazi.config.school.kongwang_anchor is Anchor.DAY
   assert result.bazi.config.school.tuwang_def is TuwangDef.WHOLE_MONTH
-  for config in (
-    BaziConfig(school=BaziSchool(day_rollover=DayRollover.ZIZHENG)),
-    BaziConfig(school=BaziSchool(tuwang_def=TuwangDef.AFTER_TWELVE_DAYS)),
-    BaziConfig.from_values(precision='hour'),
-    BaziConfig.from_values(dayun_year_rule='fixed_decade'),
+  school = BaziSchool(day_rollover=DayRollover.ZIZHENG, tuwang_def=TuwangDef.AFTER_TWELVE_DAYS)
+  for config, text in (
+    (BaziConfig(school=BaziSchool(day_rollover=DayRollover.ZIZHENG)), '流派选项=day_rollover=ZIZHENG'),
+    (BaziConfig(school=BaziSchool(tuwang_def=TuwangDef.AFTER_TWELVE_DAYS)), '流派选项=tuwang_def=AFTER_TWELVE_DAYS'),
+    (BaziConfig.from_values(precision='hour'), '出生精度=按时辰'),
+    (BaziConfig.from_values(dayun_year_rule='fixed_decade'), '大运年份=固定十年'),
+    (BaziConfig.from_values(precision='minute', school=school),
+     '出生精度=按分；大运年份=按节换算；流派选项=day_rollover=ZIZHENG、tuwang_def=AFTER_TWELVE_DAYS'),
   ):
     changed = BaziChart(Bazi.create(datetime(2000, 1, 3, 12), 'female', config))
     changed_result = evaluate_context(changed, criterion_id=GUANSHA, observation=NatalObservation())
     assert changed_result.bazi != result.bazi and changed_result != result
     assert changed_result.bazi.config == config
+    assert text in changed_result.render()
 
 
 def test_result_components_are_immutable() -> None:
