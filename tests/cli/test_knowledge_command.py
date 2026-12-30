@@ -53,7 +53,7 @@ def test_literal_search_matches_library(tmp_path: Path, keyword: str) -> None:
   assert result.returncode == 0 and result.stderr == ''
   assert result.stdout == (
     ''.join(library.render(entry) + '\n\n' for entry in expected)
-    if expected else '无匹配条目。可缩短搜索词，或减少筛选条件后重试。\n'
+    if expected else '无匹配条目。可更换或缩短搜索词后重试。\n'
   )
 
 

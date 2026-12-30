@@ -248,9 +248,9 @@ def _knowledge_main(args: argparse.Namespace, *, query: bool) -> int:
       if not knowledge.entries:
         print('知识库中没有条目。')
       elif args.search is not None:
-        print('无匹配条目。可缩短搜索词，或减少筛选条件后重试。')
+        print('无匹配条目。可更换或缩短搜索词后重试。')
       else:
-        print('无匹配条目。可更换或减少筛选条件后重试。')
+        print('无匹配条目。可改用 --search 按关键词查找。')
   return 0
 
 
